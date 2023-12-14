@@ -1,0 +1,14 @@
+.kilo/cache/
+.kilo/logs/
+.kilo/temp/
+
+lib/qt6/plugins/kf6/kio/c++/build/
+lib/qt6/plugins/kf6/kio/c++/BUILD/
+lib/qt6/plugins/kf6/kio/rust/target/
+
+### Recommendations
+# *   **Version Control for Agents:** Treating your `.kilo/` directory as "Infrastructure as Code" (IaC) is highly recommended. By committing your rules and skills, you ensure that anyone who clones your repository has the same AI-assisted development experience and adheres to the same project conventions.
+# *   **Safety Check:** Before committing, inspect the contents of `.kilo/` to ensure no sensitive information (like personal API keys or local file paths unique to your machine) has been saved in those files. 
+# *   **Collaboration:** If you work in a team, committing these files is essential for synchronizing the AI's behavior across different developers' environments. 
+
+# **Note:** If you find yourself needing to store sensitive tokens for your agent (like a specific GitHub token for automation), **do not commit them**. Use environment variables or a local `.env` file (and add `.env` to your `.gitignore`) instead.
