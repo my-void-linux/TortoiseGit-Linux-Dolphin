@@ -1,0 +1,95 @@
+#!/bin/bash
+# TODO: Fix all the commands to work with bash without the shbang so it will be more portable
+
+# Configuration file support
+# Priority: --config flag > TORTOISEGIT_CONFIG env var > $HOME/.config/tortoiseGit.conf
+CONFIG_FILE=""
+ARGS=()
+while [[ $# -gt 0 ]]; do
+    case "$1" in
+        --config)
+            CONFIG_FILE="$2"
+            shift 2
+            ;;
+        *)
+            ARGS+=("$1")
+            shift
+            ;;
+    esac
+done
+
+# Restore positional arguments
+set -- "${ARGS[@]}"
+
+# Set default config file location
+if [ -z "$CONFIG_FILE" ]; then
+    CONFIG_FILE="${TORTOISEGIT_CONFIG:-$HOME/.config/tortoiseGit.conf}"
+fi
+
+# Source config file if it exists
+if [ -f "$CONFIG_FILE" ]; then
+    # shellcheck source=/dev/null
+    source "$CONFIG_FILE"
+fi
+
+# Default values (used if not set in config file)
+TORTOISEGIT_PATH="${TORTOISEGIT_PATH:-$HOME/.wine/drive_c/Program Files/TortoiseGit/bin/TortoiseGitProc.exe}"
+COMPARE_TOOL="${COMPARE_TOOL:-meld}"
+WINE_PATH="${WINE_PATH:-wine}"
+WINE_PREFIX="${WINE_PREFIX:-$HOME/.wine}"
+GIT_PATH="${GIT_PATH:-git}"
+
+# Debug mode - set to 'true' to enable debug output
+DEBUG="${DEBUG:-false}"
+
+debug_echo() {
+    if [ "$DEBUG" = "true" ]; then
+        echo "$1"
+    fi
+}
+
+wineInstalled() {
+    command -v winetricks >/dev/null 2>&1
+}
+
+debug_echo "first: $1"
+debug_echo "second: $2"
+debug_echo "third: $3"
+debug_echo "SUCCESS"
+
+if wineInstalled ; then
+    debug_echo "installed"
+else
+    debug_echo "Not installed"
+fi
+
+if [ -z "$1" ]; then
+    kdialog --error "you must specify a value before calling this command" 2>/dev/null || echo "Error: you must specify a value before calling this command"
+elif [ "$1" == "compare" ]; then
+    debug_echo "compare"
+    unixBase=$(winepath -u "$2")
+    unixMine=$(winepath -u "$3")
+    #TODO: Get the name of the app from the command line in $2
+    #Uncomment the relevant line or add your diff program
+    # bcompare "$unixBase" "$unixMine"
+    # ucx -t "$unixBase" "$unixMine"
+    "$COMPARE_TOOL" "$unixBase" "$unixMine"
+else
+    if [ "$1" == "reflog" ]; then
+        debug_echo "reflog args: \$1=$1 \$2=$2 \$3=$3"
+        ref_arg="$2"
+        repo_folder=$(winepath -w "$3")
+    else
+        debug_echo "TG"
+        repo_folder=$(winepath -w "$2")
+    fi
+    debug_echo "Repository Folder: $repo_folder"
+    export tortoise_git_location="$TORTOISEGIT_PATH"
+    debug_echo "tortoise_git_location: $tortoise_git_location"
+    CMD=( "$WINE_PATH" "${tortoise_git_location}" -command "$1" -path "${repo_folder}" )
+    if [ "$1" == "reflog" ]; then
+        CMD=( "$WINE_PATH" "${tortoise_git_location}" -command "$1" "$ref_arg" -path "${repo_folder}" )
+    fi
+    debug_echo "CMD: ${CMD[*]}"
+    "${CMD[@]}"
+fi
