@@ -1,0 +1,8 @@
+   {
+      "KPlugin": {
+          "Id": "gitdolphinplugin",
+          "Name": "Git Dolphin Plugin",
+          "Description": "Dynamic Git Context Menu",
+          "ServiceTypes": ["Dolphin/Plugin"]
+      }
+   }
