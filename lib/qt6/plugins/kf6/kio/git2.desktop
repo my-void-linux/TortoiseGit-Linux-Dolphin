@@ -1,0 +1,16 @@
+# [Desktop Entry]
+# Name=Git2 Action
+# Comment=Shows only when .git exists
+# Icon=file
+# Type=Service
+# ServiceTypes=KonqPopupMenu/Directory;KonqPopupMenu/Plugin
+# Actions=RunGit2
+#
+# # Visibility script to check for .git
+# Exec=/home/void/.local/share/kio/servicemenus/check_visibility.sh %f has-git
+# MimeType=inode/directory;inode/file;
+#
+# [Desktop Action RunGit2]
+# Name=Run Git2 Script
+# Exec=/home/void/.local/share/kio/servicemenus/git2_script.sh %f
+# Icon=file

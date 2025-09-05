@@ -1,0 +1,13 @@
+[Desktop Entry]
+Name=Dynamic Git Action
+Comment=Run Git-related actions based on .git presence
+Icon=application
+Type=Service
+ServiceTypes=KonqPopupMenu/Directory;KonqPopupMenu/Plugin;
+Actions=RunDynamicGitAction
+MimeType=inode/directory;inode/file;
+
+[Desktop Action RunDynamicGitAction]
+Name=Execute Git Action
+Exec=/home/void/.local/share/kio/servicemenus/check_visibility.sh %f
+Icon=application
