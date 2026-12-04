@@ -80,11 +80,34 @@ case "$CMD" in
         ;;
 
     status)
-        "$GIT" status
+        STATUS_OUTPUT="$("$GIT" status 2>&1)"
+        kdialog --msgbox "$STATUS_OUTPUT" --title "Git Status" 2>/dev/null || zenity --info --title="Git Status" --text="$STATUS_OUTPUT" 2>/dev/null || echo "$STATUS_OUTPUT"
         ;;
 
     log)
-        "$GIT" log --oneline --graph --decorate -20
+        LOG_DIR="${HOME}/.local/share/togit.ai"
+        mkdir -p "$LOG_DIR"
+        # Read log tool path from config file
+        LOG_CONFIG_FILE="${TOGIT_LOG_CONFIG:-${HOME}/.config/togit.ai/log.path}"
+        LOG_TOOL_PATH=""
+        if [[ -f "$LOG_CONFIG_FILE" ]]; then
+            LOG_TOOL_PATH="$(cat "$LOG_CONFIG_FILE" | head -1 | xargs)"
+        fi
+        # Use config file path if available, otherwise fall back to gitk in PATH
+        if [[ -n "$LOG_TOOL_PATH" && -x "$LOG_TOOL_PATH" ]]; then
+            LOG_TOOL="$LOG_TOOL_PATH"
+        elif command -v gitk >/dev/null 2>&1; then
+            LOG_TOOL="gitk"
+        else
+            LOG_TOOL=""
+        fi
+        if [[ -n "$LOG_TOOL" ]]; then
+            echo "$(date): togit.ai log: $LOG_TOOL --all" >> "$LOG_DIR/diff.log"
+            exec "$LOG_TOOL" --all
+        else
+            kdialog --error "gitk not installed. Install gitk package or configure log.path." 2>/dev/null || zenity --error --text="gitk not installed" 2>/dev/null || echo "Error: gitk not installed" >&2
+            exit 1
+        fi
         ;;
 
     commit)
@@ -109,23 +132,37 @@ case "$CMD" in
         FILE="${FILE_PATH}"
         LOG_DIR="${HOME}/.local/share/togit.ai"
         mkdir -p "$LOG_DIR"
+        # Read diff tool path from config file
+        DIFF_CONFIG_FILE="${TOGIT_DIFF_CONFIG:-${HOME}/.config/togit.ai/diff.path}"
+        DIFF_TOOL_PATH=""
+        if [[ -f "$DIFF_CONFIG_FILE" ]]; then
+            DIFF_TOOL_PATH="$(cat "$DIFF_CONFIG_FILE" | head -1 | xargs)"
+        fi
         echo "$(date): togit.ai diff: FILE=$FILE REL_FILE=${FILE#$REPO_PATH/}" >> "$LOG_DIR/diff.log"
         if [[ ! -f "$FILE" ]]; then
             kdialog --error "diff requires a file. Right-click a file and select Diff." 2>/dev/null || zenity --error --text="diff requires a file" 2>/dev/null || echo "Error: diff requires a file argument" >&2
             exit 1
         fi
-        if command -v bcompare >/dev/null 2>&1; then
+        # Use config file path if available, otherwise fall back to bcompare in PATH
+        if [[ -n "$DIFF_TOOL_PATH" && -x "$DIFF_TOOL_PATH" ]]; then
+            DIFF_TOOL="$DIFF_TOOL_PATH"
+        elif command -v bcompare >/dev/null 2>&1; then
+            DIFF_TOOL="bcompare"
+        else
+            DIFF_TOOL=""
+        fi
+        if [[ -n "$DIFF_TOOL" ]]; then
             # BeyondCompare: diff working file vs HEAD version
             # Get relative path from repo root for git show
             REL_FILE="${FILE#$REPO_PATH/}"
             HEAD_FILE="/tmp/bcompare_head_$$_$(basename "$FILE")"
             echo "$(date): togit.ai diff: git show HEAD:$REL_FILE" >> "$LOG_DIR/diff.log"
             if git show HEAD:"$REL_FILE" > "$HEAD_FILE" 2>/dev/null; then
-                echo "$(date): togit.ai diff: bcompare \"$HEAD_FILE\" \"$FILE\"" >> "$LOG_DIR/diff.log"
-                nohup bcompare "$HEAD_FILE" "$FILE" >/dev/null 2>&1 &
+                echo "$(date): togit.ai diff: $DIFF_TOOL \"$HEAD_FILE\" \"$FILE\"" >> "$LOG_DIR/diff.log"
+                nohup "$DIFF_TOOL" "$HEAD_FILE" "$FILE" >/dev/null 2>&1 &
             else
-                echo "$(date): togit.ai diff: file not in HEAD, bcompare /dev/null \"$FILE\"" >> "$LOG_DIR/diff.log"
-                nohup bcompare /dev/null "$FILE" >/dev/null 2>&1 &
+                echo "$(date): togit.ai diff: file not in HEAD, $DIFF_TOOL /dev/null \"$FILE\"" >> "$LOG_DIR/diff.log"
+                nohup "$DIFF_TOOL" /dev/null "$FILE" >/dev/null 2>&1 &
             fi
             exit 0
         elif command -v "$GIT" difftool >/dev/null 2>&1; then

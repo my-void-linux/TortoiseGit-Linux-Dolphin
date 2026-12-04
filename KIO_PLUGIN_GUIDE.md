@@ -282,6 +282,22 @@ sudo apt-get install zenity    # GTK
 ```
 Without either, it prints to stdout (check debug log).
 
+### BeyondCompare Diff Config (Optional)
+
+To use a specific BeyondCompare installation for diff, create a config file:
+
+```bash
+# Create config directory and file
+mkdir -p ~/.config/togit.ai
+echo "/home/void/.local/bin/bcompare" > ~/.config/togit.ai/diff.path
+```
+
+**Default location:** `~/.config/togit.ai/diff.path`
+
+**Override:** Set `TOGIT_DIFF_CONFIG` env var to use a different config file path.
+
+When configured, `diff` uses the specified tool. Falls back to `bcompare` in PATH, then `git difftool`.
+
 ### Required GUI Tools for Full Functionality
 
 Some commands require additional GUI packages:
@@ -290,10 +306,12 @@ Some commands require additional GUI packages:
 |---------|---------------|-------------------------|------------------|----------------|
 | `commit`, `rebase`, `config` | `git-gui` | `sudo apt install git-gui` | `sudo dnf install git-gui` | `sudo pacman -S git-gui` |
 | `revisiongraph` | `gitk` or TortoiseGit | `sudo apt install gitk` | `sudo dnf install gitk` | `sudo pacman -S gitk` |
-| `diff` | `meld` | `sudo apt install meld` | `sudo dnf install meld` | `sudo pacman -S meld` |
+| `diff` | `bcompare` (BeyondCompare) | `sudo apt install bcompare` | `sudo dnf install bcompare` | `sudo pacman -S bcompare` |
 | `about` dialog | `kdialog` or `zenity` | `sudo apt install kdialog` | `sudo dnf install kdialog` | `sudo pacman -S kdialog` |
 
 **Fallback:** Non-GUI commands (`init`, `clone`, `status`, `log`, `pull`, `push`, `stash`, `remove`) work with just `git`.
+
+---
 
 ### TortoiseGit Revision Graph Config (Optional)
 
