@@ -75,7 +75,9 @@ QList<QAction*> GitDolphinPlugin::actions(const KFileItemListProperties& fileIte
         addAction("Commit", "commit", "menucommit-3");
         addAction("Pull", "pull", "pull1-4");
         addAction("Push", "push", "Push-3");
-        addAction("Diff", "repostatus", "OneWayDiff");
+        if (!isDir) {
+            addAction("Diff", "diff", "OneWayDiff");
+        }
         addAction("Rebase", "rebase", "menurebase-2");
         addAction("Stash List", "reflog /ref:refs/stash", "status");
         addAction("Settings", "settings", "menusettings-4");

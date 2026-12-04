@@ -45,7 +45,18 @@ DIFF_TOOL="${DIFF_TOOL:-meld}"
 GRAPH_TOOL="${GRAPH_TOOL:-gitk}"
 
 # Resolve path to absolute
-REPO_PATH="$(realpath "$PATH_ARG" 2>/dev/null || echo "$PATH_ARG")"
+FILE_PATH="$(realpath "$PATH_ARG" 2>/dev/null || echo "$PATH_ARG")"
+
+# For diff, find git repo root from file; otherwise use path as repo
+if [[ "$CMD" == "diff" ]]; then
+    if [[ -f "$FILE_PATH" ]]; then
+        REPO_PATH="$(git -C "$(dirname "$FILE_PATH")" rev-parse --show-toplevel 2>/dev/null || dirname "$FILE_PATH")"
+    else
+        REPO_PATH="$(dirname "$FILE_PATH")"
+    fi
+else
+    REPO_PATH="$FILE_PATH"
+fi
 
 if [[ -z "$CMD" || "$CMD" == "-h" || "$CMD" == "--help" ]]; then
     usage
@@ -94,12 +105,19 @@ case "$CMD" in
         ;;
 
     diff)
-        if command -v meld >/dev/null 2>&1; then
-            exec meld .
+        # Diff requires a specific file (PATH_ARG is the file user right-clicked)
+        FILE="${PATH_ARG}"
+        if [[ ! -f "$FILE" ]]; then
+            kdialog --error "diff requires a file. Right-click a file and select Diff." 2>/dev/null || zenity --error --text="diff requires a file" 2>/dev/null || echo "Error: diff requires a file argument" >&2
+            exit 1
+        fi
+        if command -v bcompare >/dev/null 2>&1; then
+            # BeyondCompare: diff against HEAD
+            exec bcompare "$FILE" "$(git show HEAD:"$FILE" 2>/dev/null || echo /dev/null)"
         elif command -v "$GIT" difftool >/dev/null 2>&1; then
-            exec "$GIT" difftool
+            exec "$GIT" difftool "$FILE"
         else
-            kdialog --error "meld not installed. Install meld or configure difftool." 2>/dev/null || zenity --error --text="meld not installed" 2>/dev/null || echo "Error: meld not installed" >&2
+            kdialog --error "bcompare not installed. Install BeyondCompare or configure git difftool." 2>/dev/null || zenity --error --text="bcompare not installed" 2>/dev/null || echo "Error: bcompare not installed" >&2
             exit 1
         fi
         ;;
