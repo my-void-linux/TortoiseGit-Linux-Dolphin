@@ -1,0 +1,2 @@
+# Force all text files to use LF (Linux) endings on checkout
+* text=auto eol=lf
