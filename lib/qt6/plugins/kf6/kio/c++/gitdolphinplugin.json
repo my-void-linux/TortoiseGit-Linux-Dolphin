@@ -4,6 +4,6 @@
         "Name": "Git Dolphin Plugin",
         "Description": "Git context menu actions for Dolphin",
         "ServiceTypes": ["KFileItemAction/Plugin"],
-        "MimeTypes": ["inode/directory"]
+        "MimeTypes": ["inode/directory", "inode/file", "application/octet-stream"]
     }
 }

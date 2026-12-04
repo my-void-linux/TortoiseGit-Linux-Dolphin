@@ -106,14 +106,19 @@ case "$CMD" in
 
     diff)
         # Diff requires a specific file (PATH_ARG is the file user right-clicked)
-        FILE="${PATH_ARG}"
+        FILE="${FILE_PATH}"
         if [[ ! -f "$FILE" ]]; then
             kdialog --error "diff requires a file. Right-click a file and select Diff." 2>/dev/null || zenity --error --text="diff requires a file" 2>/dev/null || echo "Error: diff requires a file argument" >&2
             exit 1
         fi
         if command -v bcompare >/dev/null 2>&1; then
-            # BeyondCompare: diff against HEAD
-            exec bcompare "$FILE" "$(git show HEAD:"$FILE" 2>/dev/null || echo /dev/null)"
+            # BeyondCompare: diff against HEAD. bcompare forks to background, returns non-zero.
+            if git show HEAD:"$FILE" > /tmp/bcompare_head_$$ 2>/dev/null; then
+                bcompare "$FILE" /tmp/bcompare_head_$$ &
+            else
+                bcompare "$FILE" /dev/null &
+            fi
+            exit 0
         elif command -v "$GIT" difftool >/dev/null 2>&1; then
             exec "$GIT" difftool "$FILE"
         else
