@@ -162,7 +162,7 @@ case "$CMD" in
         LOG_DIR="${HOME}/.local/share/togit.ai"
         mkdir -p "$LOG_DIR"
         # Read TortoiseGit path from config file
-        CONFIG_FILE="/home/void/Projects/TortoiseGitLinux/revisiongraph.path"
+        CONFIG_FILE="${TOGIT_CONFIG:-${HOME}/.config/togit.ai/revisiongraph.path}"
         TORTOISE_PATH=""
         if [[ -f "$CONFIG_FILE" ]]; then
             TORTOISE_PATH="$(cat "$CONFIG_FILE" | head -1 | xargs)"

@@ -300,11 +300,14 @@ Some commands require additional GUI packages:
 To use TortoiseGit's revision graph instead of `gitk`, create a config file with the path to `TortoiseGitProc.exe`:
 
 ```bash
-# Create config file (one line with path to TortoiseGitProc.exe)
-echo "/home/void/.wine/drive_c/Program Files/TortoiseGit/bin/TortoiseGitProc.exe" > revisiongraph.path
+# Create config directory and file
+mkdir -p ~/.config/togit.ai
+echo "/home/void/.wine/drive_c/Program Files/TortoiseGit/bin/TortoiseGitProc.exe" > ~/.config/togit.ai/revisiongraph.path
 ```
 
-Place this file in your project root or update the path in `togit.ai` (default: `/home/void/Projects/TortoiseGitLinux/revisiongraph.path`).
+**Default location:** `~/.config/togit.ai/revisiongraph.path`
+
+**Override:** Set `TOGIT_CONFIG` env var to use a different config file path.
 
 When configured, `revisiongraph` calls:
 ```bash
