@@ -15,6 +15,9 @@
 #include <QMenu>
 #include <QProcess>
 #include <QWidget>
+#include <QFile>
+#include <QTextStream>
+#include <QDateTime>
 
 class GitDolphinPlugin : public KAbstractFileItemActionPlugin {
     Q_OBJECT
@@ -98,11 +101,31 @@ QList<QAction*> GitDolphinPlugin::actions(const KFileItemListProperties& fileIte
 
 void GitDolphinPlugin::onActionTriggered(const QString& cmd, const QString& path) {
     QStringList args = cmd.split(' ', Qt::SkipEmptyParts);
+    // Pass the actual file path as second argument (command first, then path)
+    args.append(path);
     // Allow override via env var, fallback to executable name (uses PATH)
     QString togitCmd = qEnvironmentVariable("TOGIT_CMD", "togit.ai");
     qDebug() << "togit.ai onActionTriggered:" << cmd << "path:" << path << "togitCmd:" << togitCmd;
-    bool started = QProcess::startDetached(togitCmd, args, path);
-    qDebug() << "togit.ai started:" << started << "cmd:" << togitCmd << "args:" << args;
+    
+    // Use directory as working dir (QProcess needs a dir, not file)
+    QFileInfo fi(path);
+    QString workDir = fi.isFile() ? fi.absolutePath() : path;
+    
+    bool started = QProcess::startDetached(togitCmd, args, workDir);
+    qDebug() << "togit.ai started:" << started << "cmd:" << togitCmd << "args:" << args << "workDir:" << workDir;
+    
+    // Log to file for debugging from Dolphin
+    QString logPath = QDir::homePath() + "/.local/share/togit.ai/plugin.log";
+    QDir().mkpath(QFileInfo(logPath).absolutePath());
+    QFile logFile(logPath);
+    if (logFile.open(QIODevice::Append | QIODevice::Text)) {
+        QTextStream out(&logFile);
+        out << QDateTime::currentDateTime().toString(Qt::ISODate) 
+            << " plugin: cmd=" << cmd << " path=" << path 
+            << " togitCmd=" << togitCmd << " args=" << args.join(" ")
+            << " workDir=" << workDir << " started=" << started << "\n";
+        logFile.close();
+    }
 }
 
 K_PLUGIN_CLASS_WITH_JSON(GitDolphinPlugin, "gitdolphinplugin.json")
