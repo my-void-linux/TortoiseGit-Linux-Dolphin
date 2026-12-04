@@ -159,6 +159,8 @@ case "$CMD" in
         ;;
 
     revisiongraph)
+        LOG_DIR="${HOME}/.local/share/togit.ai"
+        mkdir -p "$LOG_DIR"
         if command -v gitk >/dev/null 2>&1; then
             exec gitk --all
         else
