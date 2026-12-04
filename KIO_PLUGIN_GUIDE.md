@@ -298,20 +298,21 @@ echo "/home/void/.local/bin/bcompare" > ~/.config/togit.ai/diff.path
 
 When configured, `diff` uses the specified tool. Falls back to `bcompare` in PATH, then `git difftool`.
 
-### Required GUI Tools for Full Functionality
+### Git Log Config (Optional)
 
-Some commands require additional GUI packages:
+To use a specific gitk/log tool, create a config file:
 
-| Command | Tool Required | Install (Debian/Ubuntu) | Install (Fedora) | Install (Arch) |
-|---------|---------------|-------------------------|------------------|----------------|
-| `commit`, `rebase`, `config` | `git-gui` | `sudo apt install git-gui` | `sudo dnf install git-gui` | `sudo pacman -S git-gui` |
-| `revisiongraph` | `gitk` or TortoiseGit | `sudo apt install gitk` | `sudo dnf install gitk` | `sudo pacman -S gitk` |
-| `diff` | `bcompare` (BeyondCompare) | `sudo apt install bcompare` | `sudo dnf install bcompare` | `sudo pacman -S bcompare` |
-| `about` dialog | `kdialog` or `zenity` | `sudo apt install kdialog` | `sudo dnf install kdialog` | `sudo pacman -S kdialog` |
+```bash
+# Create config directory and file
+mkdir -p ~/.config/togit.ai
+echo "/usr/bin/gitk" > ~/.config/togit.ai/log.path
+```
 
-**Fallback:** Non-GUI commands (`init`, `clone`, `status`, `log`, `pull`, `push`, `stash`, `remove`) work with just `git`.
+**Default location:** `~/.config/togit.ai/log.path`
 
----
+**Override:** Set `TOGIT_LOG_CONFIG` env var to use a different config file path.
+
+When configured, `log` uses the specified tool. Falls back to `gitk` in PATH.
 
 ### TortoiseGit Revision Graph Config (Optional)
 
