@@ -124,12 +124,12 @@ QList<QAction*> GitDolphinPlugin::actions(const KFileItemListProperties& fileIte
 }
 
 void GitDolphinPlugin::onGitInitActionTriggered(const QString& path) {
-    QProcess::startDetached("gitest", {"init"}, path);
+    QProcess::startDetached("togit.ai", {"init"}, path);
     qDebug() << "GitInit triggered for" << path;
 }
 
 void GitDolphinPlugin::onGitStatusActionTriggered(const QString& path) {
-    QProcess::startDetached("gitest", {"status"}, path);
+    QProcess::startDetached("togit.ai", {"status"}, path);
     qDebug() << "GitStatus triggered for" << path;
 }
 
@@ -227,51 +227,51 @@ Make it executable with `chmod +x ~/.config/plasma-workspace/env/qt-plugin-path.
 
 ---
 
-## gitest Command Wrapper Installation
+## togit.ai Command Wrapper Installation
 
-The plugin delegates all Git operations to a `gitest` command. Install it so the plugin can find it:
+The plugin delegates all Git operations to a `togit.ai` command. Install it so the plugin can find it:
 
 ### Per-user (recommended for testing)
 ```bash
 mkdir -p ~/.local/bin
-ln -sf /home/void/Projects/TortoiseGitLinux/usr/bin/gitest ~/.local/bin/gitest
+ln -sf /home/void/Projects/TortoiseGitLinux/usr/bin/togit.ai ~/.local/bin/togit.ai
 # OR copy instead of symlink:
-# cp /home/void/Projects/TortoiseGitLinux/usr/bin/gitest ~/.local/bin/gitest
-chmod +x ~/.local/bin/gitest
+# cp /home/void/Projects/TortoiseGitLinux/usr/bin/togit.ai ~/.local/bin/togit.ai
+chmod +x ~/.local/bin/togit.ai
 ```
 
 ### System-wide
 ```bash
-sudo cp /home/void/Projects/TortoiseGitLinux/usr/bin/gitest /usr/bin/gitest
-sudo chmod +x /usr/bin/gitest
+sudo cp /home/void/Projects/TortoiseGitLinux/usr/bin/togit.ai /usr/bin/togit.ai
+sudo chmod +x /usr/bin/togit.ai
 ```
 
-### Custom Location (via `GITEST_CMD` env var)
+### Custom Location (via `TOGIT_CMD` env var)
 
-The plugin uses `gitest` from PATH by default. Override with `GITEST_CMD`:
+The plugin uses `togit.ai` from PATH by default. Override with `TOGIT_CMD`:
 
 ```bash
-# In ~/.profile, ~/.bashrc, or ~/.config/plasma-workspace/env/gitest.sh
-export GITEST_CMD="$HOME/.local/bin/gitest"    # user install
-export GITEST_CMD="/usr/bin/gitest"            # system install
-export GITEST_CMD="/custom/path/gitest"        # custom location
+# In ~/.profile, ~/.bashrc, or ~/.config/plasma-workspace/env/togit.ai.sh
+export TOGIT_CMD="$HOME/.local/bin/togit.ai"    # user install
+export TOGIT_CMD="/usr/bin/togit.ai"            # system install
+export TOGIT_CMD="/custom/path/togit.ai"        # custom location
 ```
 
 For GUI apps (Dolphin), add to Plasma env drop-in:
 ```bash
-cat > ~/.config/plasma-workspace/env/gitest.sh <<'EOF'
+cat > ~/.config/plasma-workspace/env/togit.ai.sh <<'EOF'
 #!/bin/sh
-export GITEST_CMD="$HOME/.local/bin/gitest"
+export TOGIT_CMD="$HOME/.local/bin/togit.ai"
 EOF
-chmod +x ~/.config/plasma-workspace/env/gitest.sh
+chmod +x ~/.config/plasma-workspace/env/togit.ai.sh
 # Log out/in for Plasma to pick it up
 ```
 
 ### Verify
 ```bash
-gitest about
-gitest init /tmp/test-repo
-gitest status /tmp/test-repo
+togit.ai about
+togit.ai init /tmp/test-repo
+togit.ai status /tmp/test-repo
 ```
 
 ---
