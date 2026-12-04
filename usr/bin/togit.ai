@@ -149,6 +149,8 @@ Native git wrapper for KDE Plasma 6
 Commands delegate to native git / git gui / gitk / meld
 No Wine/TortoiseGit required.
 EOF
+        # Also show GUI dialog if available
+        kdialog --msgbox "togit.ai - Git context menu for Dolphin\nNative git wrapper for KDE Plasma 6\n\nCommands delegate to native git / git gui / gitk / meld\nNo Wine/TortoiseGit required." 2>/dev/null || zenity --info --title="togit.ai" --text="togit.ai - Git context menu for Dolphin\nNative git wrapper for KDE Plasma 6\n\nCommands delegate to native git / git gui / gitk / meld\nNo Wine/TortoiseGit required." 2>/dev/null || true
         ;;
 
     *)
