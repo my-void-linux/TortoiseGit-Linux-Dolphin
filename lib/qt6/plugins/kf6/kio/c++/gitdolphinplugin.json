@@ -1,8 +1,9 @@
-   {
-      "KPlugin": {
-          "Id": "gitdolphinplugin",
-          "Name": "Git Dolphin Plugin",
-          "Description": "Dynamic Git Context Menu",
-          "ServiceTypes": ["Dolphin/Plugin"]
-      }
-   }
+{
+    "KPlugin": {
+        "Id": "gitdolphinplugin",
+        "Name": "Git Dolphin Plugin",
+        "Description": "Git context menu actions for Dolphin",
+        "ServiceTypes": ["KFileItemAction/Plugin"],
+        "MimeTypes": ["inode/directory"]
+    }
+}

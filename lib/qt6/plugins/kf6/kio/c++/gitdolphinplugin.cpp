@@ -1,79 +1,103 @@
 /*
  *    Dynamic Git Dolphin Plugin
- *    This plugin dynamically displays two context menu options in KDE's Dolphin file manager:
- *    - "Git1" when a folder does not contain a .git directory
- *    - "Git2" when a folder or file is selected and contains a .git directory.
+ *    This plugin dynamically displays context menu options in KDE's Dolphin file manager
+ *    based on whether a .git directory exists and what files are selected.
  */
 
-#include <KPluginFactory>
+#include <KAbstractFileItemActionPlugin>
 #include <KLocalizedString>
-#include <KFileItem>
-#include <KActionCollection>
+#include <KFileItemListProperties>
+#include <KPluginFactory>
 #include <QAction>
 #include <QDir>
 #include <QDebug>
+#include <QIcon>
+#include <QMenu>
+#include <QProcess>
+#include <QWidget>
 
-class GitDolphinPlugin : public QObject {
+class GitDolphinPlugin : public KAbstractFileItemActionPlugin {
     Q_OBJECT
 
 public:
     GitDolphinPlugin(QObject* parent, const QList<QVariant>& args);
     ~GitDolphinPlugin() override = default;
 
-    void setup(KActionCollection* actionCollection, const QList<KFileItem>& items);
+    QList<QAction*> actions(const KFileItemListProperties& fileItemInfos, QWidget* parentWidget) override;
 
 private slots:
-    void onGit1ActionTriggered();
-    void onGit2ActionTriggered();
+    void onActionTriggered(const QString& cmd, const QString& path);
 
 private:
-    QList<KFileItem> m_items;
-    QAction* m_git1Action;
-    QAction* m_git2Action;
+    QString m_path;
 };
 
 GitDolphinPlugin::GitDolphinPlugin(QObject* parent, const QList<QVariant>& args)
-: QObject(parent),
-m_git1Action(nullptr),
-m_git2Action(nullptr) {
+: KAbstractFileItemActionPlugin(parent) {
     Q_UNUSED(args);
 }
 
-void GitDolphinPlugin::setup(KActionCollection* actionCollection, const QList<KFileItem>& items) {
-    m_items = items;
+QList<QAction*> GitDolphinPlugin::actions(const KFileItemListProperties& fileItemInfos, QWidget* parentWidget) {
+    QList<QAction*> actionList;
 
-    if (m_items.isEmpty()) {
-        return;
+    if (fileItemInfos.urlList().size() != 1) {
+        return actionList;
     }
 
-    const KFileItem& item = m_items.first();
-    QString filePath = item.localPath();
-    QDir dir(filePath);
+    const QUrl url = fileItemInfos.urlList().first();
+    if (!url.isLocalFile()) {
+        return actionList;
+    }
+
+    m_path = url.toLocalFile();
+    QDir dir(m_path);
     bool hasGit = dir.exists(".git");
+    bool isDir = fileItemInfos.isDirectory();
 
-    // Git1 Action
-    if (!hasGit && item.isDir()) {
-        m_git1Action = new QAction(i18n("Run Git1 Script"), this);
-        actionCollection->addAction("git1_action", m_git1Action);
-        connect(m_git1Action, &QAction::triggered, this, &GitDolphinPlugin::onGit1ActionTriggered);
+    QMenu* menu = new QMenu(i18n("togit.ai"), parentWidget);
+    menu->setIcon(QIcon::fromTheme("FB81_TortoiseGitProc.0"));
+
+    auto addAction = [&](const char* name, const char* cmd, const char* icon) {
+        QAction* a = new QAction(QIcon::fromTheme(icon), i18n(name), parentWidget);
+        connect(a, &QAction::triggered, this, [this, cmd]() { onActionTriggered(cmd, m_path); });
+        menu->addAction(a);
+    };
+
+    if (!hasGit && isDir) {
+        addAction("Init Here", "init", "clone-3");
+        addAction("Clone", "clone", "clone-3");
     }
 
-    // Git2 Action
-    if (hasGit || !item.isDir()) {
-        m_git2Action = new QAction(i18n("Run Git2 Script"), this);
-        actionCollection->addAction("git2_action", m_git2Action);
-        connect(m_git2Action, &QAction::triggered, this, &GitDolphinPlugin::onGit2ActionTriggered);
+    if (hasGit || !isDir) {
+        addAction("About", "about", "FB81_TortoiseGitProc.0");
+        addAction("Status", "status", "menuupdate-3");
+        addAction("Log", "log", "preferences-log");
+        addAction("Commit", "commit", "menucommit-3");
+        addAction("Pull", "pull", "pull1-4");
+        addAction("Push", "push", "Push-3");
+        addAction("Diff", "repostatus", "OneWayDiff");
+        addAction("Rebase", "rebase", "menurebase-2");
+        addAction("Stash List", "reflog /ref:refs/stash", "status");
+        addAction("Settings", "settings", "menusettings-4");
+        addAction("Revision Graph", "revisiongraph", "menurevisiongraph-5");
+        addAction("Remove (Keep Locally)", "remove", "menuskip-4");
     }
+
+    if (!menu->actions().isEmpty()) {
+        QAction* menuAction = menu->menuAction();
+        menuAction->setIcon(QIcon::fromTheme("FB81_TortoiseGitProc.0"));
+        actionList.append(menuAction);
+    } else {
+        delete menu;
+    }
+
+    return actionList;
 }
 
-void GitDolphinPlugin::onGit1ActionTriggered() {
-    qDebug() << "Git1 Action Triggered for" << m_items.first().localPath();
-    // Add your Git1 logic here
-}
-
-void GitDolphinPlugin::onGit2ActionTriggered() {
-    qDebug() << "Git2 Action Triggered for" << m_items.first().localPath();
-    // Add your Git2 logic here
+void GitDolphinPlugin::onActionTriggered(const QString& cmd, const QString& path) {
+    QStringList args = cmd.split(' ', Qt::SkipEmptyParts);
+    QProcess::startDetached("gitest", args, path);
+    qDebug() << "Gitest" << cmd << "triggered for" << path;
 }
 
 K_PLUGIN_CLASS_WITH_JSON(GitDolphinPlugin, "gitdolphinplugin.json")
