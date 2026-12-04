@@ -1,6 +1,6 @@
 #!/bin/bash
-# TortoiseGit Linux Uninstallation Script
-# Removes icons, command script, and desktop file
+# togit.ai KIO Plugin Uninstallation Script
+# Removes C++ plugin, command wrapper, and config files
 
 set -e
 
@@ -12,7 +12,7 @@ NC='\033[0m' # No Color
 
 print_header() {
     echo "==================================="
-    echo "TortoiseGit Linux Uninstaller"
+    echo "togit.ai KIO Plugin Uninstaller"
     echo "==================================="
 }
 
@@ -38,14 +38,14 @@ read -p "Choice [1]: " scope_choice
 scope_choice=${scope_choice:-1}
 
 if [[ "$scope_choice" == "1" ]]; then
-    ICON_DIR="$HOME/.local/share/icons/hicolor"
+    PLUGIN_DIR="$HOME/.local/lib/qt6/plugins/kf6/kfileitemaction"
     BIN_DIR="$HOME/.local/bin"
-    SERVICEMENUS_DIR="$HOME/.local/share/kio/servicemenus"
+    CONFIG_DIR="$HOME/.config/togit.ai"
     USE_SUDO=""
 elif [[ "$scope_choice" == "2" ]]; then
-    ICON_DIR="/usr/share/icons/hicolor"
+    PLUGIN_DIR="/usr/lib/qt6/plugins/kf6/kfileitemaction"
     BIN_DIR="/usr/bin"
-    SERVICEMENUS_DIR="/usr/share/kio/servicemenus"
+    CONFIG_DIR="/etc/xdg/togit.ai"
     USE_SUDO="sudo"
 else
     print_error "Invalid choice"
@@ -55,42 +55,38 @@ fi
 print_header
 print_info "Removal scope: $([ "$scope_choice" == "1" ] && echo "User-only" || echo "System-wide")"
 
-# Remove icons
-print_info "Removing icons..."
-if [[ -d "$ICON_DIR" ]]; then
-    # Check if there are tortoiseGit icons before removing
-    if ls "$ICON_DIR"/*/*tortoise* 2>/dev/null || ls "$ICON_DIR"/*/*/*tortoise* 2>/dev/null; then
-        $USE_SUDO rm -rf "$ICON_DIR"
-        print_success "Icons removed from $ICON_DIR"
-        
-        # Update icon cache
-        if command -v gtk-update-icon-cache &> /dev/null; then
-            $USE_SUDO gtk-update-icon-cache -f "${ICON_DIR}/.." 2>/dev/null || true
-        fi
-    else
-        print_info "No TortoiseGit icons found in $ICON_DIR"
-    fi
+# Remove plugin
+print_info "Removing KIO plugin..."
+if [[ -f "$PLUGIN_DIR/gitdolphinplugin.so" ]]; then
+    $USE_SUDO rm -f "$PLUGIN_DIR/gitdolphinplugin.so"
+    $USE_SUDO rm -f "$PLUGIN_DIR/gitdolphinplugin.json"
+    print_success "Plugin removed from $PLUGIN_DIR"
 else
-    print_info "Icon directory not found: $ICON_DIR"
+    print_info "Plugin not found: $PLUGIN_DIR"
 fi
 
-# Remove command script
-print_info "Removing command script..."
-if [[ -f "$BIN_DIR/tortoiseGitCmd" ]]; then
-    rm -f "$BIN_DIR/tortoiseGitCmd"
-    print_success "Command script removed from $BIN_DIR"
+# Remove command wrapper
+print_info "Removing command wrapper..."
+if [[ -f "$BIN_DIR/togit.ai" ]]; then
+    $USE_SUDO rm -f "$BIN_DIR/togit.ai"
+    print_success "Command wrapper removed from $BIN_DIR"
 else
-    print_info "Command script not found: $BIN_DIR/tortoiseGitCmd"
+    print_info "Command wrapper not found: $BIN_DIR/togit.ai"
 fi
 
-# Remove desktop file
-print_info "Removing desktop service menu..."
-if [[ -f "$SERVICEMENUS_DIR/tortoiseGit.desktop" ]]; then
-    rm -f "$SERVICEMENUS_DIR/tortoiseGit.desktop"
-    print_success "Desktop file removed from $SERVICEMENUS_DIR"
+# Remove config files
+print_info "Removing config files..."
+if [[ -d "$CONFIG_DIR" ]]; then
+    $USE_SUDO rm -rf "$CONFIG_DIR"
+    print_success "Config directory removed: $CONFIG_DIR"
 else
-    print_info "Desktop file not found: $SERVICEMENUS_DIR/tortoiseGit.desktop"
+    print_info "Config directory not found: $CONFIG_DIR"
 fi
+
+# Refresh plugin cache
+print_info "Refreshing plugin cache..."
+kbuildsycoca6 2>/dev/null || true
+print_success "Plugin cache refreshed"
 
 echo ""
 print_success "Uninstallation complete!"

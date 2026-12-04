@@ -13,34 +13,23 @@ Professional Documentation: Integrating TortoiseGit with KDE Plasma
 
 ---
 
-## Integration Guide: TortoiseGit on KDE Plasma
+## Integration Guide: togit.ai KIO Plugin (KF6/Plasma 6)
 
-To achieve seamless integration between TortoiseGit (via Wine) and the KDE Dolphin file manager, follow these configuration steps.
+This project provides a native KDE Dolphin context menu plugin (`togit.ai`) for Git operations that mimics TortoiseGit functionality on Linux. It uses a C++ KIO plugin (`KAbstractFileItemActionPlugin`) with a Bash wrapper script.
 
-**1. Icon Placement**
-To ensure the TortoiseGit icon appears correctly within the desktop environment, place your icon assets in the standard Breeze theme directory:
+### Architecture
 
-* `/usr/share/icons/breeze/apps/48/`
+- **C++ Plugin**: `lib/qt6/plugins/kf6/kio/c++/gitdolphinplugin.cpp` - Dynamic context menu based on Git repository state
+- **Bash Wrapper**: `usr/bin/togit.ai` - Delegates to native git, git-gui, gitk, BeyondCompare, optional TortoiseGit via Wine
+- **Config**: `~/.config/togit.ai/` - Tool paths and menu style
 
-**2. Dolphin Service Menu Configuration**
-Service menus allow you to trigger TortoiseGit commands directly from the Dolphin right-click context menu. Place your `tortoiseLog.desktop` (and other action files) in one of the following directories:
+### Key Features
 
-* **User-specific:** `~/.local/share/kio/servicemenus`
-* **System-wide:** `/usr/share/kio/servicemenus`
-* **Legacy (Pre-KDE 5.85):** `/home/$USER/.local/share/kservices5/`
-
-*Note: Ensure files have execute permissions (`chmod +x filename.desktop`). To verify your environment version, run:* `kf5-config --version`
-
-**3. Script Execution**
-Place your `rungitcmd.sh` helper script in a directory within your system `$PATH` to allow global execution:
-
-* **Personal:** `~/.local/bin`
-* **System-wide:** `/usr/local/bin`
-
-**4. External Diff Tool Configuration**
-To utilize TortoiseGit's visual comparison features, configure the external tool path in TortoiseGit settings as follows:
-
-* `wineconsole start /unix /bin/bash tortoiseGitCmd compare %base %mine`
+- Dynamic menu: shows different actions based on whether you're in a Git repo, at repo root, or on a file vs folder
+- Two menu styles: "flat" (all actions) or "categorized" (Repository/Stash/Branch/Settings submenus)
+- Native Git commands (no Wine required for basic operations)
+- Optional TortoiseGit integration for revision graph and interactive rebase
+- BeyondCompare for file diffs
 
 ---
 
@@ -48,54 +37,57 @@ To utilize TortoiseGit's visual comparison features, configure the external tool
 
 ### Using the Install Script
 
-The repository includes an installation script that handles all required files:
-
 ```bash
 ./install.sh
 ```
 
 The script will prompt you to choose between:
-
-* **User-only installation**: Installs to `~/.local/share/icons/`, `~/.local/bin/`, and `~/.local/share/kio/servicemenus/`
-
-* **System-wide installation**: Installs to `/usr/share/icons/`, `/usr/bin/`, and `/usr/share/kio/servicemenus/` (requires sudo)
+- **User-only installation** (recommended): Installs to `~/.local/lib/qt6/plugins/kf6/kfileitemaction/`, `~/.local/bin/`, and `~/.config/togit.ai/`
+- **System-wide installation**: Installs to `/usr/lib/qt6/plugins/kf6/kfileitemaction/`, `/usr/bin/`, and `/etc/xdg/togit.ai/` (requires sudo)
 
 ### Manual Installation
 
-If you prefer manual installation:
-
-1. **Icons**: Copy the icon files to your icon theme:
-
+1. **Build the C++ plugin**:
    ```bash
-   cp -r usr/share/icons/hicolor/* ~/.local/share/icons/hicolor/
-   # or for system-wide:
-   sudo cp -r usr/share/icons/hicolor/* /usr/share/icons/hicolor/
+   cd lib/qt6/plugins/kf6/kio/c++
+   mkdir -p build && cd build
+   cmake ..
+   make -j4
    ```
 
-   Then update the icon cache:
-
+2. **Install plugin** (user-only):
    ```bash
-   gtk-update-icon-cache ~/.local/share/icons/hicolor/
-   # or system-wide:
-   sudo gtk-update-icon-cache /usr/share/icons/hicolor/
+   mkdir -p ~/.local/lib/qt6/plugins/kf6/kfileitemaction
+   cp build/gitdolphinplugin.so ~/.local/lib/qt6/plugins/kf6/kfileitemaction/
+   cp ../gitdolphinplugin.json ~/.local/lib/qt6/plugins/kf6/kfileitemaction/
+   export QT_PLUGIN_PATH=~/.local/lib/qt6/plugins:$QT_PLUGIN_PATH
    ```
 
-2. **Command script**: Copy to your bin directory:
-
+   **System-wide** (requires sudo):
    ```bash
-   cp usr/bin/tortoiseGitCmd ~/.local/bin/
-   chmod +x ~/.local/bin/tortoiseGitCmd
+   sudo cp build/gitdolphinplugin.so /usr/lib/qt6/plugins/kf6/kfileitemaction/
+   sudo cp ../gitdolphinplugin.json /usr/lib/qt6/plugins/kf6/kfileitemaction/
    ```
 
-3. **Desktop file**: Copy to the service menus directory:
-
+3. **Install togit.ai wrapper**:
    ```bash
-   cp usr/share/kio/servicemenus/tortoiseGit.desktop ~/.local/share/kio/servicemenus/
+   # User-only
+   mkdir -p ~/.local/bin
+   cp /home/void/Projects/TortoiseGitLinux/usr/bin/togit.ai ~/.local/bin/togit.ai
+   chmod +x ~/.local/bin/togit.ai
+
+   # System-wide
+   sudo cp /home/void/Projects/TortoiseGitLinux/usr/bin/togit.ai /usr/bin/togit.ai
+   sudo chmod +x /usr/bin/togit.ai
+   ```
+
+4. **Refresh plugin cache and restart Dolphin**:
+   ```bash
+   kbuildsycoca6
+   pkill dolphin && dolphin &
    ```
 
 ### Uninstallation
-
-To remove all installed files:
 
 ```bash
 ./uninstall.sh
@@ -103,71 +95,128 @@ To remove all installed files:
 
 ---
 
-### Configuration File
+## Configuration
 
-The `tortoiseGitCmd` script supports an optional configuration file for customizing paths and settings.
+Create config directory and files:
 
-**Location:**
-The script looks for configuration in this order of priority:
-1. `--config /path/to/file.conf` command-line flag
-2. `TORTOISEGIT_CONFIG` environment variable
-3. `$HOME/.config/tortoiseGit.conf` (default)
-
-**Available Options:**
-
-| Variable | Default | Description |
-|----------|---------|-------------|
-| `TORTOISEGIT_PATH` | `$HOME/.wine/drive_c/Program Files/TortoiseGit/bin/TortoiseGitProc.exe` | Path to TortoiseGitProc.exe |
-| `COMPARE_TOOL` | `meld` | External diff tool for compare command |
-| `WINE_PATH` | `wine` | Wine binary path |
-| `WINE_PREFIX` | `$HOME/.wine` | Wine prefix directory |
-| `GIT_PATH` | `git` | Git executable path |
-
-**Example Configuration File:**
 ```bash
-# ~/.config/tortoiseGit.conf
-TORTOISEGIT_PATH="$HOME/.wine/drive_c/Program Files/TortoiseGit/bin/TortoiseGitProc.exe"
-COMPARE_TOOL="meld"
-WINE_PATH="wine"
-WINE_PREFIX="$HOME/.wine"
-GIT_PATH="git"
+mkdir -p ~/.config/togit.ai
 ```
 
-**6. Debug Mode**
-Enable debug output by setting the `DEBUG` environment variable:
+| Config File | Purpose | Example |
+|-------------|---------|---------|
+| `menu.style` | "flat" or "categorized" | `echo "categorized" > ~/.config/togit.ai/menu.style` |
+| `diff.path` | Path to BeyondCompare (bcompare) | `echo "/usr/bin/bcompare" > ~/.config/togit.ai/diff.path` |
+| `log.path` | Path to gitk | `echo "/usr/bin/gitk" > ~/.config/togit.ai/log.path` |
+| `revisiongraph.path` | Path to TortoiseGitProc.exe | `echo "/home/user/.wine/drive_c/Program Files/TortoiseGit/bin/TortoiseGitProc.exe" > ~/.config/togit.ai/revisiongraph.path` |
+| `tortoisegit.path` | Path to tortoiseGitCmd script | `echo "/usr/bin/tortoiseGitCmd" > ~/.config/togit.ai/tortoisegit.path` |
+
+Environment variable overrides:
+- `TOGIT_CMD` - togit.ai executable path
+- `TOGIT_DIFF_CONFIG` - diff config file path
+- `TOGIT_LOG_CONFIG` - log config file path
+- `TOGIT_CONFIG` - revisiongraph config file path
+- `TOGIT_TORTOISE_CONFIG` - tortoisegit config file path
+- `TOGIT_MENU_STYLE` - menu style (flat/categorized)
+
+---
+
+## Usage
+
+Right-click in Dolphin on:
+- **Non-Git folder** → "Init Here", "Clone"
+- **Git repository folder** → Repository, Stash, Branch, Settings submenus
+- **File in Git repo** → Repository actions + Settings (Delete, Add to .gitignore)
+
+### Commands
+
+| Command | Description |
+|---------|-------------|
+| `init` | Initialize new git repository |
+| `clone <url> [dir]` | Clone repository |
+| `open` | Open repository in file manager |
+| `fetch` | Fetch from remote |
+| `status` | Show working tree status |
+| `log` | Show commit log (gitk) |
+| `commit` | Open commit dialog (git gui) |
+| `pull` | Pull from remote |
+| `push` | Push to remote |
+| `diff` | Show file diff (BeyondCompare) |
+| `repostatus` | Show repository status |
+| `rebase` | Interactive rebase |
+| `stash list/push/pop/drop/apply` | Stash operations |
+| `branch` | Create/switch branch/tag |
+| `merge` | Merge branch |
+| `cherrypick` | Cherry-pick commit |
+| `gitignore` | Add file to .gitignore |
+| `remove` / `delete` | Remove file from index (keep locally) |
+| `config` | Open config dialog (git gui) |
+| `revisiongraph` | Show revision graph (TortoiseGit or gitk) |
+| `about` | Show about info |
+| `settings` | Show settings info |
+
+---
+
+## Required Dependencies
+
+### Essential
+- `git` - Core Git commands
+
+### GUI Dialogs (install one)
+- `kdialog` (KDE): `sudo apt install kde-cli-tools`
+- `zenity` (GTK): `sudo apt install zenity`
+
+### Git GUI Tools
+- `git-gui`: `sudo apt install git-gui` (for commit, branch, merge, cherrypick, rebase, config)
+- `gitk`: `sudo apt install gitk` (for log, revisiongraph fallback)
+
+### Diff Tool
+- BeyondCompare: Download from scootersoftware.com, configure `diff.path`
+
+### Optional TortoiseGit (via Wine)
+- Wine: `sudo apt install wine`
+- TortoiseGit: Install via Wine, configure `revisiongraph.path` and `tortoisegit.path`
+
+---
+
+## Development
+
+### Plugin Development
+See [KIO_PLUGIN_GUIDE.md](KIO_PLUGIN_GUIDE.md) for detailed C++ plugin development documentation.
+
+### Build Commands
 ```bash
-DEBUG=true tortoiseGitCmd log /path/to/repo
+cd lib/qt6/plugins/kf6/kio/c++
+mkdir -p build && cd build
+cmake ..
+make -j4
 ```
 
 ---
 
-### Frequently Asked Questions (Q&A)
+## Troubleshooting
 
-* **Q: Can I use portable Git?**
-* **A:** Yes, portable configurations are supported.
-
-* **Q: Can I use portable TortoiseGit?**
-* **A:** Yes, portable instances of TortoiseGit are functional within this setup.
-
----
-
-#### Troubleshooting & Known Issues
-
-(Tested on version 8.21 and 11.x; behavior may vary across versions)
-
-| Issue | Recommended Solution |
-| --- | --- |
-| **Installation stops at 'Install' button** | Ensure `wine32bit` is installed on your system or use wine 9+ |
-| **Git installation hangs at completion** | Terminate the process; the installation is typically complete. |
-| **Delete prompts for folder, not file** | The underlying deletion action is functioning as intended despite the prompt. |
-| **Remote branch color hides name** | Modify the branch color scheme in TortoiseGit settings. |
-| **Case-sensitive file naming conflicts** | Caution is advised. Use the command line for resolution or monitor [Issue #3595](https://gitlab.com/tortoisegit/tortoisegit/-/issues/3595). |
-| **Delete branch failure in Revision Graph** | The menu closes upon hovering. Use CLI: `git branch -d <branchname>` and `git push origin --delete <branchname>`. |
+| Issue | Solution |
+|-------|----------|
+| Plugin not found | Check install path and `QT_PLUGIN_PATH` |
+| Actions don't appear | Verify `ServiceTypes` = `KFileItemAction/Plugin` in JSON |
+| Wrong context | Check `MimeTypes` filter in JSON |
+| `QProcess` warnings | Normal - means commands executed |
+| Dialogs don't show | Install `kdialog` or `zenity` |
+| `git-gui`/`gitk` not found | Install `git-gui` and `gitk` packages |
+| BeyondCompare not found | Install BeyondCompare or configure `diff.path` |
 
 ---
 
-#### Development Roadmap (TODO)
+## TODO
 
-* [ ] **Icon Suite:** Standardize and add icons for all necessary resolution sizes.
-* [ ] **Documentation:** Create and package a man page for easier CLI reference.
-* [ ] **Investigation:** Audit the Revision Graph menu focus issue to restore native UI functionality.
+- [ ] Config-driven commands (`~/.config/togit.ai/commands.json`)
+- [ ] Icon suite for all resolution sizes
+- [ ] Man page for CLI reference
+- [ ] Investigate Revision Graph menu focus issue
+
+---
+
+## License
+
+This project integrates with TortoiseGit but is a separate implementation. TortoiseGit is licensed under GPL-2.0-or-later.

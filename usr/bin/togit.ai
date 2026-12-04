@@ -1,54 +1,88 @@
 #!/bin/bash
-# gitest - Native Git command wrapper for togit.ai Dolphin plugin
-# Handles git commands without Wine/TortoiseGit
+# togit.ai - Native Git command wrapper for togit.ai Dolphin plugin
+# Handles git commands with optional TortoiseGit integration via Wine
 
 set -euo pipefail
 
 usage() {
     cat <<EOF
-Usage: gitest <command> [path]
+Usage: togit.ai <command> [path] [args...]
 
 Commands:
   init                    Initialize new git repository
   clone <url> [dir]       Clone repository
+  open                    Open repository in file manager
+  fetch                   Fetch from remote
   status                  Show working tree status
-  log                     Show commit log
+  log                     Show commit log (gitk)
   commit                  Open commit dialog (git gui)
   pull                    Pull from remote
   push                    Push to remote
-  diff                    Show diff (git difftool)
-  rebase                  Open rebase dialog (git gui)
-  stash                   Stash list
+  fetch                   Fetch from remote
+  diff                    Show file diff (BeyondCompare) or repo status (folder)
+  repostatus              Show repository status (folder diff)
+  rebase                  Interactive rebase (TortoiseGit or git gui)
+  stash list              List stashes
+  stash push              Stash current changes
+  stash pop               Pop latest stash
+  stash drop              Drop latest stash
+  stash apply             Apply latest stash without removing
+  branch                  Create/switch branch/tag
+  merge                   Merge branch
+  cherrypick              Cherry-pick commit
+  gitignore               Add file to .gitignore
+  remove                  Remove file from index (keep locally)
   config                  Open config dialog (git gui)
-  revisiongraph           Show revision graph (gitk)
-  remove                  Remove file (keep locally)
+  revisiongraph           Show revision graph (TortoiseGit or gitk)
+  delete                  Remove file from index (keep locally) - alias for remove
   about                   Show about info
 
 Environment:
   GIT_PATH                Git executable (default: git)
-  GUI_TOOL                GUI tool for commit/rebase (default: git gui)
-  DIFF_TOOL               Diff tool (default: meld)
-  GRAPH_TOOL              Graph tool (default: gitk)
+  TOGIT_CMD               togit.ai executable path
+  TOGIT_CONFIG            Path to revisiongraph config (default: ~/.config/togit.ai/revisiongraph.path)
+  TOGIT_DIFF_CONFIG       Path to diff config (default: ~/.config/togit.ai/diff.path)
+  TOGIT_LOG_CONFIG        Path to log config (default: ~/.config/togit.ai/log.path)
+  TOGIT_TORTOISE_CONFIG   Path to tortoiseGitCmd config (default: ~/.config/togit.ai/tortoisegit.path)
+  TOGIT_MENU_STYLE        Menu style: flat or categorized (default: flat)
+
+Config files (in ~/.config/togit.ai/):
+  revisiongraph.path      Path to TortoiseGitProc.exe
+  diff.path               Path to BeyondCompare (bcompare)
+  log.path                Path to gitk
+  tortoisegit.path        Path to tortoiseGitCmd script
+  menu.style              "flat" or "categorized"
 
 Examples:
-  gitest init /path/to/dir
-  gitest status /path/to/repo
-  gitest commit /path/to/repo
+  togit.ai init /path/to/dir
+  togit.ai status /path/to/repo
+  togit.ai commit /path/to/repo
+  togit.ai diff /path/to/file
+  togit.ai repostatus /path/to/repo
+  togit.ai rebase /path/to/repo
+  togit.ai stash push /path/to/repo
+  togit.ai stash pop /path/to/repo
 EOF
 }
 
 CMD="${1:-}"
 PATH_ARG="${2:-.}"
 GIT="${GIT_PATH:-git}"
-GUI_TOOL="${GUI_TOOL:-git gui}"
-DIFF_TOOL="${DIFF_TOOL:-meld}"
-GRAPH_TOOL="${GRAPH_TOOL:-gitk}"
+
+# Handle multi-word commands (stash list, stash push, etc.) where C++ plugin splits them
+# C++ plugin splits "stash list" into args ["stash", "list", "/path"]
+# So $1=stash, $2=list, $3=/path - but script expects $2=path, $3=subcmd
+SUBCMD=""
+if [[ "$CMD" == "stash" && -n "${2:-}" && "$2" =~ ^(list|push|pop|drop|apply)$ ]]; then
+    SUBCMD="$2"
+    PATH_ARG="${3:-.}"
+fi
 
 # Resolve path to absolute
 FILE_PATH="$(realpath "$PATH_ARG" 2>/dev/null || echo "$PATH_ARG")"
 
-# For diff, find git repo root from file; otherwise use path as repo
-if [[ "$CMD" == "diff" ]]; then
+# For diff/repostatus, find git repo root from file; otherwise use path as repo
+if [[ "$CMD" == "diff" || "$CMD" == "repostatus" ]]; then
     if [[ -f "$FILE_PATH" ]]; then
         REPO_PATH="$(git -C "$(dirname "$FILE_PATH")" rev-parse --show-toplevel 2>/dev/null || dirname "$FILE_PATH")"
     else
@@ -68,157 +102,266 @@ cd "$REPO_PATH" 2>/dev/null || {
     exit 1
 }
 
+# Setup logging
+LOG_DIR="${HOME}/.local/share/togit.ai"
+mkdir -p "$LOG_DIR"
+
+log_action() {
+    echo "$(date): togit.ai $CMD: $*" >> "$LOG_DIR/plugin.log"
+}
+
+show_error() {
+    kdialog --error "$1" 2>/dev/null || zenity --error --text="$1" 2>/dev/null || echo "Error: $1" >&2
+}
+
+show_info() {
+    kdialog --msgbox "$1" --title "$2" 2>/dev/null || zenity --info --title="$2" --text="$1" 2>/dev/null || echo "$1"
+}
+
+run_gitk() {
+    LOG_CONFIG_FILE="${TOGIT_LOG_CONFIG:-${HOME}/.config/togit.ai/log.path}"
+    LOG_TOOL_PATH=""
+    if [[ -f "$LOG_CONFIG_FILE" ]]; then
+        LOG_TOOL_PATH="$(cat "$LOG_CONFIG_FILE" | head -1 | xargs)"
+    fi
+    if [[ -n "$LOG_TOOL_PATH" && -x "$LOG_TOOL_PATH" ]]; then
+        exec "$LOG_TOOL_PATH" --all
+    elif command -v gitk >/dev/null 2>&1; then
+        exec gitk --all
+    else
+        show_error "gitk not installed. Install gitk package or configure log.path."
+        exit 1
+    fi
+}
+
+run_git_gui() {
+    if command -v git-gui >/dev/null 2>&1; then
+        exec git gui "$@"
+    else
+        show_error "git-gui not installed. Install git-gui package."
+        exit 1
+    fi
+}
+
+run_tortoisegit() {
+    CONFIG_FILE="${TOGIT_TORTOISE_CONFIG:-${HOME}/.config/togit.ai/tortoisegit.path}"
+    TORTOISE_CMD=""
+    if [[ -f "$CONFIG_FILE" ]]; then
+        TORTOISE_CMD="$(cat "$CONFIG_FILE" | head -1 | xargs)"
+    fi
+    if [[ -n "$TORTOISE_CMD" && -x "$TORTOISE_CMD" ]]; then
+        log_action "calling tortoiseGitCmd: $TORTOISE_CMD $*"
+        exec "$TORTOISE_CMD" "$@"
+    else
+        return 1
+    fi
+}
+
+run_bcompare() {
+    DIFF_CONFIG_FILE="${TOGIT_DIFF_CONFIG:-${HOME}/.config/togit.ai/diff.path}"
+    DIFF_TOOL_PATH=""
+    if [[ -f "$DIFF_CONFIG_FILE" ]]; then
+        DIFF_TOOL_PATH="$(cat "$DIFF_CONFIG_FILE" | head -1 | xargs)"
+    fi
+    if [[ -n "$DIFF_TOOL_PATH" && -x "$DIFF_TOOL_PATH" ]]; then
+        echo "$DIFF_TOOL_PATH"
+    elif command -v bcompare >/dev/null 2>&1; then
+        echo "bcompare"
+    else
+        echo ""
+    fi
+}
+
 case "$CMD" in
     init)
+        log_action "init"
         "$GIT" init
         ;;
 
     clone)
         URL="${3:-}"
-        [[ -z "$URL" ]] && { echo "Usage: gitest clone <url> [dir]" >&2; exit 1; }
+        [[ -z "$URL" ]] && { echo "Usage: togit.ai clone <url> [dir]" >&2; exit 1; }
+        log_action "clone $URL ${4:-}"
         "$GIT" clone "$URL" "${4:-}"
         ;;
 
+    open)
+        # Open repo in file manager
+        if command -v dolphin >/dev/null 2>&1; then
+            exec dolphin "$REPO_PATH" &
+        elif command -v nautilus >/dev/null 2>&1; then
+            exec nautilus "$REPO_PATH" &
+        elif command -v thunar >/dev/null 2>&1; then
+            exec thunar "$REPO_PATH" &
+        else
+            show_error "No file manager found (dolphin, nautilus, thunar)"
+            exit 1
+        fi
+        ;;
+
+    fetch)
+        log_action "fetch"
+        "$GIT" fetch --all --prune
+        ;;
+
     status)
+        log_action "status"
         STATUS_OUTPUT="$("$GIT" status 2>&1)"
-        kdialog --msgbox "$STATUS_OUTPUT" --title "Git Status" 2>/dev/null || zenity --info --title="Git Status" --text="$STATUS_OUTPUT" 2>/dev/null || echo "$STATUS_OUTPUT"
+        show_info "$STATUS_OUTPUT" "Git Status"
         ;;
 
     log)
-        LOG_DIR="${HOME}/.local/share/togit.ai"
-        mkdir -p "$LOG_DIR"
-        # Read log tool path from config file
-        LOG_CONFIG_FILE="${TOGIT_LOG_CONFIG:-${HOME}/.config/togit.ai/log.path}"
-        LOG_TOOL_PATH=""
-        if [[ -f "$LOG_CONFIG_FILE" ]]; then
-            LOG_TOOL_PATH="$(cat "$LOG_CONFIG_FILE" | head -1 | xargs)"
-        fi
-        # Use config file path if available, otherwise fall back to gitk in PATH
-        if [[ -n "$LOG_TOOL_PATH" && -x "$LOG_TOOL_PATH" ]]; then
-            LOG_TOOL="$LOG_TOOL_PATH"
-        elif command -v gitk >/dev/null 2>&1; then
-            LOG_TOOL="gitk"
-        else
-            LOG_TOOL=""
-        fi
-        if [[ -n "$LOG_TOOL" ]]; then
-            echo "$(date): togit.ai log: $LOG_TOOL --all" >> "$LOG_DIR/diff.log"
-            exec "$LOG_TOOL" --all
-        else
-            kdialog --error "gitk not installed. Install gitk package or configure log.path." 2>/dev/null || zenity --error --text="gitk not installed" 2>/dev/null || echo "Error: gitk not installed" >&2
-            exit 1
-        fi
+        log_action "log: gitk --all"
+        run_gitk
         ;;
 
     commit)
-        if command -v git-gui >/dev/null 2>&1; then
-            exec git gui citool
-        else
-            kdialog --error "git-gui not installed. Install git-gui package." 2>/dev/null || zenity --error --text="git-gui not installed" 2>/dev/null || echo "Error: git-gui not installed" >&2
-            exit 1
-        fi
+        log_action "commit: git gui citool"
+        run_git_gui citool
         ;;
 
     pull)
-        "$GIT" pull
+        log_action "pull"
+        PULL_OUTPUT="$("$GIT" pull 2>&1)"
+        show_info "$PULL_OUTPUT" "Git Pull"
         ;;
 
     push)
-        "$GIT" push
+        log_action "push"
+        PUSH_OUTPUT="$("$GIT" push 2>&1)"
+        show_info "$PUSH_OUTPUT" "Git Push"
         ;;
 
     diff)
-        # Diff requires a specific file (PATH_ARG is the file user right-clicked)
+        # File diff using BeyondCompare
         FILE="${FILE_PATH}"
-        LOG_DIR="${HOME}/.local/share/togit.ai"
-        mkdir -p "$LOG_DIR"
-        # Read diff tool path from config file
-        DIFF_CONFIG_FILE="${TOGIT_DIFF_CONFIG:-${HOME}/.config/togit.ai/diff.path}"
-        DIFF_TOOL_PATH=""
-        if [[ -f "$DIFF_CONFIG_FILE" ]]; then
-            DIFF_TOOL_PATH="$(cat "$DIFF_CONFIG_FILE" | head -1 | xargs)"
-        fi
-        echo "$(date): togit.ai diff: FILE=$FILE REL_FILE=${FILE#$REPO_PATH/}" >> "$LOG_DIR/diff.log"
         if [[ ! -f "$FILE" ]]; then
-            kdialog --error "diff requires a file. Right-click a file and select Diff." 2>/dev/null || zenity --error --text="diff requires a file" 2>/dev/null || echo "Error: diff requires a file argument" >&2
+            show_error "diff requires a file. Right-click a file and select Diff."
             exit 1
         fi
-        # Use config file path if available, otherwise fall back to bcompare in PATH
-        if [[ -n "$DIFF_TOOL_PATH" && -x "$DIFF_TOOL_PATH" ]]; then
-            DIFF_TOOL="$DIFF_TOOL_PATH"
-        elif command -v bcompare >/dev/null 2>&1; then
-            DIFF_TOOL="bcompare"
-        else
-            DIFF_TOOL=""
-        fi
+        log_action "diff: $FILE"
+        DIFF_TOOL="$(run_bcompare)"
         if [[ -n "$DIFF_TOOL" ]]; then
-            # BeyondCompare: diff working file vs HEAD version
-            # Get relative path from repo root for git show
             REL_FILE="${FILE#$REPO_PATH/}"
             HEAD_FILE="/tmp/bcompare_head_$$_$(basename "$FILE")"
-            echo "$(date): togit.ai diff: git show HEAD:$REL_FILE" >> "$LOG_DIR/diff.log"
             if git show HEAD:"$REL_FILE" > "$HEAD_FILE" 2>/dev/null; then
-                echo "$(date): togit.ai diff: $DIFF_TOOL \"$HEAD_FILE\" \"$FILE\"" >> "$LOG_DIR/diff.log"
+                log_action "diff: $DIFF_TOOL \"$HEAD_FILE\" \"$FILE\""
                 nohup "$DIFF_TOOL" "$HEAD_FILE" "$FILE" >/dev/null 2>&1 &
             else
-                echo "$(date): togit.ai diff: file not in HEAD, $DIFF_TOOL /dev/null \"$FILE\"" >> "$LOG_DIR/diff.log"
+                log_action "diff: $DIFF_TOOL /dev/null \"$FILE\""
                 nohup "$DIFF_TOOL" /dev/null "$FILE" >/dev/null 2>&1 &
             fi
             exit 0
         elif command -v "$GIT" difftool >/dev/null 2>&1; then
             exec "$GIT" difftool "$FILE"
         else
-            kdialog --error "bcompare not installed. Install BeyondCompare or configure git difftool." 2>/dev/null || zenity --error --text="bcompare not installed" 2>/dev/null || echo "Error: bcompare not installed" >&2
+            show_error "bcompare not installed. Install BeyondCompare or configure diff.path."
             exit 1
         fi
+        ;;
+
+    repostatus)
+        # Repository status (folder diff)
+        log_action "repostatus"
+        STATUS_OUTPUT="$("$GIT" status 2>&1)"
+        show_info "$STATUS_OUTPUT" "Repository Status"
         ;;
 
     rebase)
-        if command -v git-gui >/dev/null 2>&1; then
-            exec git gui rebase
-        else
-            kdialog --error "git-gui not installed. Install git-gui package." 2>/dev/null || zenity --error --text="git-gui not installed" 2>/dev/null || echo "Error: git-gui not installed" >&2
-            exit 1
+        log_action "rebase: interactive"
+        # Try tortoiseGitCmd first for interactive rebase
+        if run_tortoisegit rebase; then
+            exit 0
         fi
+        # Fallback to git gui rebase
+        log_action "rebase: git gui rebase"
+        run_git_gui rebase
         ;;
 
     stash)
-        "$GIT" stash list
+        # SUBCMD already parsed earlier for multi-word command handling
+        SUBCMD="${SUBCMD:-list}"
+        log_action "stash $SUBCMD"
+        case "$SUBCMD" in
+            list)
+                "$GIT" stash list
+                ;;
+            push)
+                "$GIT" stash push
+                ;;
+            pop)
+                "$GIT" stash pop
+                ;;
+            drop)
+                "$GIT" stash drop
+                ;;
+            apply)
+                "$GIT" stash apply
+                ;;
+            *)
+                echo "Usage: togit.ai stash {list|push|pop|drop|apply}" >&2
+                exit 1
+                ;;
+        esac
+        ;;
+
+    branch)
+        log_action "branch"
+        run_git_gui branch
+        ;;
+
+    merge)
+        log_action "merge"
+        run_git_gui merge
+        ;;
+
+    cherrypick)
+        log_action "cherrypick"
+        run_git_gui cherrypick
+        ;;
+
+    gitignore)
+        FILE="${FILE_PATH}"
+        if [[ ! -f "$FILE" ]]; then
+            show_error "gitignore requires a file. Right-click a file and select Add to .gitignore."
+            exit 1
+        fi
+        REL_FILE="${FILE#$REPO_PATH/}"
+        if ! grep -q "^${REL_FILE}$" "$REPO_PATH/.gitignore" 2>/dev/null; then
+            echo "$REL_FILE" >> "$REPO_PATH/.gitignore"
+            log_action "gitignore: added $REL_FILE"
+            show_info "Added $REL_FILE to .gitignore" "Git Ignore"
+        else
+            show_info "$REL_FILE already in .gitignore" "Git Ignore"
+        fi
+        ;;
+
+    remove|delete)
+        FILE="${FILE_PATH}"
+        if [[ ! -f "$FILE" ]]; then
+            show_error "remove requires a file. Right-click a file and select Remove/Delete."
+            exit 1
+        fi
+        REL_FILE="${FILE#$REPO_PATH/}"
+        log_action "remove: $REL_FILE"
+        "$GIT" rm --cached "$REL_FILE"
+        show_info "Removed $REL_FILE from index (file kept locally)" "Git Remove"
         ;;
 
     config)
-        if command -v git-gui >/dev/null 2>&1; then
-            exec git gui config
-        else
-            kdialog --error "git-gui not installed. Install git-gui package." 2>/dev/null || zenity --error --text="git-gui not installed" 2>/dev/null || echo "Error: git-gui not installed" >&2
-            exit 1
-        fi
+        log_action "config: git gui config"
+        run_git_gui config
         ;;
 
     revisiongraph)
-        LOG_DIR="${HOME}/.local/share/togit.ai"
-        mkdir -p "$LOG_DIR"
-        # Read TortoiseGit path from config file
-        CONFIG_FILE="${TOGIT_CONFIG:-${HOME}/.config/togit.ai/revisiongraph.path}"
-        TORTOISE_PATH=""
-        if [[ -f "$CONFIG_FILE" ]]; then
-            TORTOISE_PATH="$(cat "$CONFIG_FILE" | head -1 | xargs)"
+        log_action "revisiongraph"
+        # Try tortoiseGitCmd first
+        if run_tortoisegit revisiongraph "$REPO_PATH"; then
+            exit 0
         fi
-        if [[ -n "$TORTOISE_PATH" && -x "$TORTOISE_PATH" ]]; then
-            echo "$(date): togit.ai revisiongraph: calling TortoiseGitProc.exe via Wine" >> "$LOG_DIR/diff.log"
-            exec wine "$TORTOISE_PATH" -command revisiongraph -path "$(winepath -w "$REPO_PATH")"
-        elif command -v gitk >/dev/null 2>&1; then
-            exec gitk --all
-        else
-            kdialog --error "TortoiseGit not configured and gitk not installed." 2>/dev/null || zenity --error --text="TortoiseGit not configured and gitk not installed" 2>/dev/null || echo "Error: TortoiseGit not configured and gitk not installed" >&2
-            exit 1
-        fi
-        ;;
-
-    remove)
-        FILE="${3:-}"
-        [[ -z "$FILE" ]] && { echo "Usage: gitest remove <file>" >&2; exit 1; }
-        "$GIT" rm --cached "$FILE"
+        # Fallback to gitk
+        log_action "revisiongraph: gitk --all"
+        run_gitk
         ;;
 
     about)
@@ -226,11 +369,16 @@ case "$CMD" in
 togit.ai - Git context menu for Dolphin
 Native git wrapper for KDE Plasma 6
 
-Commands delegate to native git / git gui / gitk / meld
-No Wine/TortoiseGit required.
+Commands delegate to native git / git gui / gitk / BeyondCompare
+Optional TortoiseGit integration via Wine.
 EOF
         # Also show GUI dialog if available
-        kdialog --msgbox "togit.ai - Git context menu for Dolphin\nNative git wrapper for KDE Plasma 6\n\nCommands delegate to native git / git gui / gitk / meld\nNo Wine/TortoiseGit required." 2>/dev/null || zenity --info --title="togit.ai" --text="togit.ai - Git context menu for Dolphin\nNative git wrapper for KDE Plasma 6\n\nCommands delegate to native git / git gui / gitk / meld\nNo Wine/TortoiseGit required." 2>/dev/null || true
+        kdialog --msgbox "togit.ai - Git context menu for Dolphin\nNative git wrapper for KDE Plasma 6\n\nCommands delegate to native git / git gui / gitk / BeyondCompare\nOptional TortoiseGit integration via Wine." 2>/dev/null || zenity --info --title="togit.ai" --text="togit.ai - Git context menu for Dolphin\nNative git wrapper for KDE Plasma 6\n\nCommands delegate to native git / git gui / gitk / BeyondCompare\nOptional TortoiseGit integration via Wine." 2>/dev/null || true
+        ;;
+
+    settings)
+        log_action "settings"
+        show_info "Settings menu - configure via ~/.config/togit.ai/ files:\n- revisiongraph.path\n- diff.path\n- log.path\n- tortoisegit.path\n- menu.style (flat/categorized)" "togit.ai Settings"
         ;;
 
     *)
