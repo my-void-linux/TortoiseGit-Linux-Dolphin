@@ -1,0 +1,75 @@
+[Desktop Entry]
+Type=Service
+ServiceTypes=KonqPopupMenu/Plugin
+MimeType=inode/directory;application/octet-stream
+Actions=about;log;fetch;commit;stash_log;settings;clone;delete;revisiongraph;pull;push;diff;rebase;
+X-KDE-Priority=TopLevel
+X-KDE-Submenu=Tortoise Git
+X-KDE-StartupNotify=false
+Icon=FB81_TortoiseGitProc.0
+
+[Desktop Action about]
+Name=About
+Icon=FB81_TortoiseGitProc.0
+Exec=/bin/bash tortoiseGitCmd about
+
+[Desktop Action fetch]
+Name=Fetch
+Icon=menuupdate-3
+Exec=/bin/bash tortoiseGitCmd fetch %f
+
+[Desktop Action log]
+Name=Log
+Name[he]=יומן ארועים
+Icon=preferences-log
+Exec=/bin/bash tortoiseGitCmd log %f
+
+[Desktop Action commit]
+Name=Commit
+Icon=menucommit-3
+Exec=/bin/bash tortoiseGitCmd commit %f
+
+[Desktop Action pull]
+Name=Pull
+Icon=pull1-4
+Exec=/bin/bash tortoiseGitCmd pull %f
+
+[Desktop Action push]
+Name=Push
+Icon=Push-3
+Exec=/bin/bash tortoiseGitCmd push %f
+
+[Desktop Action diff]
+Name=Diff
+Icon=OneWayDiff
+Exec=/bin/bash tortoiseGitCmd repostatus %f
+
+[Desktop Action rebase]
+Name=Rebase
+Icon=menurebase-2
+Exec=/bin/bash tortoiseGitCmd rebase %f
+
+[Desktop Action stash_log]
+Name=Stash List
+Icon=status
+Exec=/bin/bash tortoiseGitCmd reflog /ref:refs/stash %f
+
+[Desktop Action settings]
+Name=Settings
+Icon=menusettings-4
+Exec=/bin/bash tortoiseGitCmd settings %f
+
+[Desktop Action clone]
+Name=Clone
+Icon=clone-3
+Exec=/bin/bash tortoiseGitCmd clone %f
+
+[Desktop Action revisiongraph]
+Name=Revision Graph
+Icon=menurevisiongraph-5
+Exec=/bin/bash tortoiseGitCmd revisiongraph %f
+
+[Desktop Action delete]
+Name=Remove (Keep Locally)
+Icon=menuskip-4
+Exec=/bin/bash tortoiseGitCmd remove %f
