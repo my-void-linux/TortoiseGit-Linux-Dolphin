@@ -161,10 +161,19 @@ case "$CMD" in
     revisiongraph)
         LOG_DIR="${HOME}/.local/share/togit.ai"
         mkdir -p "$LOG_DIR"
-        if command -v gitk >/dev/null 2>&1; then
+        # Read TortoiseGit path from config file
+        CONFIG_FILE="/home/void/Projects/TortoiseGitLinux/revisiongraph.path"
+        TORTOISE_PATH=""
+        if [[ -f "$CONFIG_FILE" ]]; then
+            TORTOISE_PATH="$(cat "$CONFIG_FILE" | head -1 | xargs)"
+        fi
+        if [[ -n "$TORTOISE_PATH" && -x "$TORTOISE_PATH" ]]; then
+            echo "$(date): togit.ai revisiongraph: calling TortoiseGitProc.exe via Wine" >> "$LOG_DIR/diff.log"
+            exec wine "$TORTOISE_PATH" -command revisiongraph -path "$(winepath -w "$REPO_PATH")"
+        elif command -v gitk >/dev/null 2>&1; then
             exec gitk --all
         else
-            kdialog --error "gitk not installed. Install gitk package." 2>/dev/null || zenity --error --text="gitk not installed" 2>/dev/null || echo "Error: gitk not installed" >&2
+            kdialog --error "TortoiseGit not configured and gitk not installed." 2>/dev/null || zenity --error --text="TortoiseGit not configured and gitk not installed" 2>/dev/null || echo "Error: TortoiseGit not configured and gitk not installed" >&2
             exit 1
         fi
         ;;

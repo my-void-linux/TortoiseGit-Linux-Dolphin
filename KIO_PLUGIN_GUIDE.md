@@ -289,11 +289,29 @@ Some commands require additional GUI packages:
 | Command | Tool Required | Install (Debian/Ubuntu) | Install (Fedora) | Install (Arch) |
 |---------|---------------|-------------------------|------------------|----------------|
 | `commit`, `rebase`, `config` | `git-gui` | `sudo apt install git-gui` | `sudo dnf install git-gui` | `sudo pacman -S git-gui` |
-| `revisiongraph` | `gitk` | `sudo apt install gitk` | `sudo dnf install gitk` | `sudo pacman -S gitk` |
+| `revisiongraph` | `gitk` or TortoiseGit | `sudo apt install gitk` | `sudo dnf install gitk` | `sudo pacman -S gitk` |
 | `diff` | `meld` | `sudo apt install meld` | `sudo dnf install meld` | `sudo pacman -S meld` |
 | `about` dialog | `kdialog` or `zenity` | `sudo apt install kdialog` | `sudo dnf install kdialog` | `sudo pacman -S kdialog` |
 
 **Fallback:** Non-GUI commands (`init`, `clone`, `status`, `log`, `pull`, `push`, `stash`, `remove`) work with just `git`.
+
+### TortoiseGit Revision Graph Config (Optional)
+
+To use TortoiseGit's revision graph instead of `gitk`, create a config file with the path to `TortoiseGitProc.exe`:
+
+```bash
+# Create config file (one line with path to TortoiseGitProc.exe)
+echo "/home/void/.wine/drive_c/Program Files/TortoiseGit/bin/TortoiseGitProc.exe" > revisiongraph.path
+```
+
+Place this file in your project root or update the path in `togit.ai` (default: `/home/void/Projects/TortoiseGitLinux/revisiongraph.path`).
+
+When configured, `revisiongraph` calls:
+```bash
+wine "<path_from_config>" -command revisiongraph -path "<repo_path>"
+```
+
+Falls back to `gitk --all` if config missing or TortoiseGit not found.
 
 ---
 
