@@ -1,0 +1,132 @@
+#!/bin/bash
+# gitest - Native Git command wrapper for togit.ai Dolphin plugin
+# Handles git commands without Wine/TortoiseGit
+
+set -euo pipefail
+
+usage() {
+    cat <<EOF
+Usage: gitest <command> [path]
+
+Commands:
+  init                    Initialize new git repository
+  clone <url> [dir]       Clone repository
+  status                  Show working tree status
+  log                     Show commit log
+  commit                  Open commit dialog (git gui)
+  pull                    Pull from remote
+  push                    Push to remote
+  diff                    Show diff (git difftool)
+  rebase                  Open rebase dialog (git gui)
+  stash                   Stash list
+  config                  Open config dialog (git gui)
+  revisiongraph           Show revision graph (gitk)
+  remove                  Remove file (keep locally)
+  about                   Show about info
+
+Environment:
+  GIT_PATH                Git executable (default: git)
+  GUI_TOOL                GUI tool for commit/rebase (default: git gui)
+  DIFF_TOOL               Diff tool (default: meld)
+  GRAPH_TOOL              Graph tool (default: gitk)
+
+Examples:
+  gitest init /path/to/dir
+  gitest status /path/to/repo
+  gitest commit /path/to/repo
+EOF
+}
+
+CMD="${1:-}"
+PATH_ARG="${2:-.}"
+GIT="${GIT_PATH:-git}"
+GUI_TOOL="${GUI_TOOL:-git gui}"
+DIFF_TOOL="${DIFF_TOOL:-meld}"
+GRAPH_TOOL="${GRAPH_TOOL:-gitk}"
+
+# Resolve path to absolute
+REPO_PATH="$(realpath "$PATH_ARG" 2>/dev/null || echo "$PATH_ARG")"
+
+if [[ -z "$CMD" || "$CMD" == "-h" || "$CMD" == "--help" ]]; then
+    usage
+    exit 0
+fi
+
+cd "$REPO_PATH" 2>/dev/null || {
+    echo "Error: Cannot access path: $REPO_PATH" >&2
+    exit 1
+}
+
+case "$CMD" in
+    init)
+        "$GIT" init
+        ;;
+
+    clone)
+        URL="${3:-}"
+        [[ -z "$URL" ]] && { echo "Usage: gitest clone <url> [dir]" >&2; exit 1; }
+        "$GIT" clone "$URL" "${4:-}"
+        ;;
+
+    status)
+        "$GIT" status
+        ;;
+
+    log)
+        "$GIT" log --oneline --graph --decorate -20
+        ;;
+
+    commit)
+        exec "$GUI_TOOL" citool
+        ;;
+
+    pull)
+        "$GIT" pull
+        ;;
+
+    push)
+        "$GIT" push
+        ;;
+
+    diff)
+        exec "$DIFF_TOOL" .
+        ;;
+
+    rebase)
+        exec "$GUI_TOOL" rebase
+        ;;
+
+    stash)
+        "$GIT" stash list
+        ;;
+
+    config)
+        exec "$GUI_TOOL" config
+        ;;
+
+    revisiongraph)
+        exec "$GRAPH_TOOL" --all
+        ;;
+
+    remove)
+        FILE="${3:-}"
+        [[ -z "$FILE" ]] && { echo "Usage: gitest remove <file>" >&2; exit 1; }
+        "$GIT" rm --cached "$FILE"
+        ;;
+
+    about)
+        cat <<EOF
+togit.ai - Git context menu for Dolphin
+Native git wrapper for KDE Plasma 6
+
+Commands delegate to native git / git gui / gitk / meld
+No Wine/TortoiseGit required.
+EOF
+        ;;
+
+    *)
+        echo "Unknown command: $CMD" >&2
+        usage
+        exit 1
+        ;;
+esac
