@@ -96,8 +96,11 @@ QList<QAction*> GitDolphinPlugin::actions(const KFileItemListProperties& fileIte
 
 void GitDolphinPlugin::onActionTriggered(const QString& cmd, const QString& path) {
     QStringList args = cmd.split(' ', Qt::SkipEmptyParts);
-    QProcess::startDetached("gitest", args, path);
-    qDebug() << "Gitest" << cmd << "triggered for" << path;
+    // Allow override via env var, fallback to executable name (uses PATH)
+    QString gitestCmd = qEnvironmentVariable("GITEST_CMD", "gitest");
+    qDebug() << "Gitest onActionTriggered:" << cmd << "path:" << path << "gitestCmd:" << gitestCmd;
+    bool started = QProcess::startDetached(gitestCmd, args, path);
+    qDebug() << "Gitest started:" << started << "cmd:" << gitestCmd << "args:" << args;
 }
 
 K_PLUGIN_CLASS_WITH_JSON(GitDolphinPlugin, "gitdolphinplugin.json")

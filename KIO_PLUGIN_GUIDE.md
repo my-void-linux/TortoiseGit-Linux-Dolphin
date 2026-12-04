@@ -227,6 +227,55 @@ Make it executable with `chmod +x ~/.config/plasma-workspace/env/qt-plugin-path.
 
 ---
 
+## gitest Command Wrapper Installation
+
+The plugin delegates all Git operations to a `gitest` command. Install it so the plugin can find it:
+
+### Per-user (recommended for testing)
+```bash
+mkdir -p ~/.local/bin
+ln -sf /home/void/Projects/TortoiseGitLinux/usr/bin/gitest ~/.local/bin/gitest
+# OR copy instead of symlink:
+# cp /home/void/Projects/TortoiseGitLinux/usr/bin/gitest ~/.local/bin/gitest
+chmod +x ~/.local/bin/gitest
+```
+
+### System-wide
+```bash
+sudo cp /home/void/Projects/TortoiseGitLinux/usr/bin/gitest /usr/bin/gitest
+sudo chmod +x /usr/bin/gitest
+```
+
+### Custom Location (via `GITEST_CMD` env var)
+
+The plugin uses `gitest` from PATH by default. Override with `GITEST_CMD`:
+
+```bash
+# In ~/.profile, ~/.bashrc, or ~/.config/plasma-workspace/env/gitest.sh
+export GITEST_CMD="$HOME/.local/bin/gitest"    # user install
+export GITEST_CMD="/usr/bin/gitest"            # system install
+export GITEST_CMD="/custom/path/gitest"        # custom location
+```
+
+For GUI apps (Dolphin), add to Plasma env drop-in:
+```bash
+cat > ~/.config/plasma-workspace/env/gitest.sh <<'EOF'
+#!/bin/sh
+export GITEST_CMD="$HOME/.local/bin/gitest"
+EOF
+chmod +x ~/.config/plasma-workspace/env/gitest.sh
+# Log out/in for Plasma to pick it up
+```
+
+### Verify
+```bash
+gitest about
+gitest init /tmp/test-repo
+gitest status /tmp/test-repo
+```
+
+---
+
 ## Build & Install Commands
 
 ```bash

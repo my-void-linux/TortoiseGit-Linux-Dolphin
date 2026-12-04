@@ -77,7 +77,12 @@ case "$CMD" in
         ;;
 
     commit)
-        exec "$GUI_TOOL" citool
+        if command -v git-gui >/dev/null 2>&1; then
+            exec git gui citool
+        else
+            kdialog --error "git-gui not installed. Install git-gui package." 2>/dev/null || zenity --error --text="git-gui not installed" 2>/dev/null || echo "Error: git-gui not installed" >&2
+            exit 1
+        fi
         ;;
 
     pull)
@@ -89,11 +94,23 @@ case "$CMD" in
         ;;
 
     diff)
-        exec "$DIFF_TOOL" .
+        if command -v meld >/dev/null 2>&1; then
+            exec meld .
+        elif command -v "$GIT" difftool >/dev/null 2>&1; then
+            exec "$GIT" difftool
+        else
+            kdialog --error "meld not installed. Install meld or configure difftool." 2>/dev/null || zenity --error --text="meld not installed" 2>/dev/null || echo "Error: meld not installed" >&2
+            exit 1
+        fi
         ;;
 
     rebase)
-        exec "$GUI_TOOL" rebase
+        if command -v git-gui >/dev/null 2>&1; then
+            exec git gui rebase
+        else
+            kdialog --error "git-gui not installed. Install git-gui package." 2>/dev/null || zenity --error --text="git-gui not installed" 2>/dev/null || echo "Error: git-gui not installed" >&2
+            exit 1
+        fi
         ;;
 
     stash)
@@ -101,11 +118,21 @@ case "$CMD" in
         ;;
 
     config)
-        exec "$GUI_TOOL" config
+        if command -v git-gui >/dev/null 2>&1; then
+            exec git gui config
+        else
+            kdialog --error "git-gui not installed. Install git-gui package." 2>/dev/null || zenity --error --text="git-gui not installed" 2>/dev/null || echo "Error: git-gui not installed" >&2
+            exit 1
+        fi
         ;;
 
     revisiongraph)
-        exec "$GRAPH_TOOL" --all
+        if command -v gitk >/dev/null 2>&1; then
+            exec gitk --all
+        else
+            kdialog --error "gitk not installed. Install gitk package." 2>/dev/null || zenity --error --text="gitk not installed" 2>/dev/null || echo "Error: gitk not installed" >&2
+            exit 1
+        fi
         ;;
 
     remove)
