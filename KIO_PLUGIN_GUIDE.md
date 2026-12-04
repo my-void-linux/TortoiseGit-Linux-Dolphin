@@ -274,6 +274,27 @@ togit.ai init /tmp/test-repo
 togit.ai status /tmp/test-repo
 ```
 
+**Note:** `togit.ai about` shows a GUI dialog (kdialog/zenity). Install one:
+```bash
+sudo apt-get install kdialog   # KDE Plasma
+# or
+sudo apt-get install zenity    # GTK
+```
+Without either, it prints to stdout (check debug log).
+
+### Required GUI Tools for Full Functionality
+
+Some commands require additional GUI packages:
+
+| Command | Tool Required | Install (Debian/Ubuntu) | Install (Fedora) | Install (Arch) |
+|---------|---------------|-------------------------|------------------|----------------|
+| `commit`, `rebase`, `config` | `git-gui` | `sudo apt install git-gui` | `sudo dnf install git-gui` | `sudo pacman -S git-gui` |
+| `revisiongraph` | `gitk` | `sudo apt install gitk` | `sudo dnf install gitk` | `sudo pacman -S gitk` |
+| `diff` | `meld` | `sudo apt install meld` | `sudo dnf install meld` | `sudo pacman -S meld` |
+| `about` dialog | `kdialog` or `zenity` | `sudo apt install kdialog` | `sudo dnf install kdialog` | `sudo pacman -S kdialog` |
+
+**Fallback:** Non-GUI commands (`init`, `clone`, `status`, `log`, `pull`, `push`, `stash`, `remove`) work with just `git`.
+
 ---
 
 ## Build & Install Commands
