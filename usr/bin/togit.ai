@@ -121,11 +121,11 @@ case "$CMD" in
             HEAD_FILE="/tmp/bcompare_head_$$_$(basename "$FILE")"
             echo "$(date): togit.ai diff: git show HEAD:$REL_FILE" >> "$LOG_DIR/diff.log"
             if git show HEAD:"$REL_FILE" > "$HEAD_FILE" 2>/dev/null; then
-                echo "$(date): togit.ai diff: bcompare \"$FILE\" \"$HEAD_FILE\"" >> "$LOG_DIR/diff.log"
-                nohup bcompare "$FILE" "$HEAD_FILE" >/dev/null 2>&1 &
+                echo "$(date): togit.ai diff: bcompare \"$HEAD_FILE\" \"$FILE\"" >> "$LOG_DIR/diff.log"
+                nohup bcompare "$HEAD_FILE" "$FILE" >/dev/null 2>&1 &
             else
-                echo "$(date): togit.ai diff: file not in HEAD, bcompare \"$FILE\" /dev/null" >> "$LOG_DIR/diff.log"
-                nohup bcompare "$FILE" /dev/null >/dev/null 2>&1 &
+                echo "$(date): togit.ai diff: file not in HEAD, bcompare /dev/null \"$FILE\"" >> "$LOG_DIR/diff.log"
+                nohup bcompare /dev/null "$FILE" >/dev/null 2>&1 &
             fi
             exit 0
         elif command -v "$GIT" difftool >/dev/null 2>&1; then
