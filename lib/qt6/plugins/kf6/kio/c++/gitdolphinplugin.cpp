@@ -18,13 +18,20 @@
 #include <QFile>
 #include <QTextStream>
 #include <QDateTime>
+#include <QFileInfo>
+
+#ifdef TOGIT_CONFIG_AVAILABLE
+extern "C" {
+#include "togit_config.h"
+}
+#endif
 
 class GitDolphinPlugin : public KAbstractFileItemActionPlugin {
     Q_OBJECT
 
 public:
     GitDolphinPlugin(QObject* parent, const QList<QVariant>& args);
-    ~GitDolphinPlugin() override = default;
+    ~GitDolphinPlugin() override;
 
     QList<QAction*> actions(const KFileItemListProperties& fileItemInfos, QWidget* parentWidget) override;
 
@@ -33,11 +40,182 @@ private slots:
 
 private:
     QString m_path;
+    bool m_hasGit = false;
+    bool m_isDir = false;
+
+#ifdef TOGIT_CONFIG_AVAILABLE
+    ConfigHandle* m_configHandle = nullptr;
+    int m_menuStyle = 1; // 0=flat, 1=categorized
+#endif
+
+    // Helper methods for context detection
+    bool isInGitRepo(const QString& path) const;
+    bool isRepoRoot(const QString& path) const;
+
+    // Menu building helpers
+    QAction* createAction(const char* name, const char* cmd, const char* icon, QWidget* parentWidget);
+    QMenu* createSubMenu(const char* name, const char* icon, QWidget* parentWidget);
+    void addAction(QMenu* menu, const char* name, const char* cmd, const char* icon, QWidget* parentWidget);
+
+    // Menu section builders
+    void addRepositoryActions(QMenu* menu, QWidget* parentWidget);
+    void addStashActions(QMenu* menu, QWidget* parentWidget);
+    void addBranchActions(QMenu* menu, QWidget* parentWidget);
+    void addSettingsActions(QMenu* menu, QWidget* parentWidget);
+
+    // Config-driven menu building
+    void loadConfig();
+    bool isActionVisible(const char* actionName) const;
+    const char* getToolPath(int tool) const;
+    int getMenuStyle() const;
 };
 
 GitDolphinPlugin::GitDolphinPlugin(QObject* parent, const QList<QVariant>& args)
 : KAbstractFileItemActionPlugin(parent) {
     Q_UNUSED(args);
+    loadConfig();
+}
+
+GitDolphinPlugin::~GitDolphinPlugin() {
+#ifdef TOGIT_CONFIG_AVAILABLE
+    if (m_configHandle) {
+        togit_config_free(m_configHandle);
+    }
+#endif
+}
+
+void GitDolphinPlugin::loadConfig() {
+#ifdef TOGIT_CONFIG_AVAILABLE
+    m_configHandle = togit_config_load();
+    if (m_configHandle) {
+        m_menuStyle = togit_config_get_menu_style(m_configHandle);
+        qDebug() << "togit.ai: Config loaded, menuStyle=" << (m_menuStyle == 0 ? "flat" : "categorized");
+    } else {
+        qWarning() << "togit.ai: Failed to load config, using defaults";
+        m_menuStyle = 1; // categorized default
+    }
+#else
+    qWarning() << "togit.ai: togit-config library not available, using defaults";
+    m_menuStyle = 1;
+#endif
+}
+
+bool GitDolphinPlugin::isActionVisible(const char* actionName) const {
+#ifdef TOGIT_CONFIG_AVAILABLE
+    if (m_configHandle) {
+        // Map action names to indices
+        static const struct { const char* name; int index; } actionMap[] = {
+            {"init", 0}, {"clone", 1}, {"open", 2}, {"fetch", 3}, {"status", 4},
+            {"log", 5}, {"commit", 6}, {"pull", 7}, {"push", 8}, {"diff", 9},
+            {"repostatus", 10}, {"rebase", 11}, {"stash list", 12}, {"stash push", 13},
+            {"stash pop", 14}, {"stash drop", 15}, {"stash apply", 16}, {"branch", 17},
+            {"merge", 18}, {"cherrypick", 19}, {"gitignore", 20}, {"remove", 21},
+            {"config", 22}, {"revisiongraph", 23}, {"about", 24}, {"settings", 25}
+        };
+
+        for (const auto& entry : actionMap) {
+            if (strcmp(actionName, entry.name) == 0) {
+                return togit_config_is_action_visible(m_configHandle, entry.index);
+            }
+        }
+    }
+#endif
+    return true; // Default: visible
+}
+
+const char* GitDolphinPlugin::getToolPath(int tool) const {
+#ifdef TOGIT_CONFIG_AVAILABLE
+    if (m_configHandle) {
+        const char* path = togit_config_get_tool_path(m_configHandle, tool);
+        return path;
+    }
+#endif
+    return nullptr;
+}
+
+int GitDolphinPlugin::getMenuStyle() const {
+    return m_menuStyle;
+}
+
+bool GitDolphinPlugin::isInGitRepo(const QString& path) const {
+    QDir dir(path);
+    while (!dir.path().isEmpty() && dir.path() != "/") {
+        if (dir.exists(".git")) {
+            return true;
+        }
+        dir.cdUp();
+    }
+    return false;
+}
+
+bool GitDolphinPlugin::isRepoRoot(const QString& path) const {
+    QDir dir(path);
+    return dir.exists(".git");
+}
+
+QAction* GitDolphinPlugin::createAction(const char* name, const char* cmd, const char* icon, QWidget* parentWidget) {
+    QAction* a = new QAction(QIcon::fromTheme(icon), i18n(name), parentWidget);
+    connect(a, &QAction::triggered, this, [this, cmd]() { onActionTriggered(cmd, m_path); });
+    return a;
+}
+
+QMenu* GitDolphinPlugin::createSubMenu(const char* name, const char* icon, QWidget* parentWidget) {
+    QMenu* menu = new QMenu(i18n(name), parentWidget);
+    menu->setIcon(QIcon::fromTheme(icon));
+    return menu;
+}
+
+void GitDolphinPlugin::addAction(QMenu* menu, const char* name, const char* cmd, const char* icon, QWidget* parentWidget) {
+    if (!isActionVisible(name)) {
+        return;
+    }
+    QAction* a = createAction(name, cmd, icon, parentWidget);
+    menu->addAction(a);
+}
+
+void GitDolphinPlugin::addRepositoryActions(QMenu* menu, QWidget* parentWidget) {
+    addAction(menu, "Init Here", "init", "clone-3", parentWidget);
+    addAction(menu, "Clone", "clone", "clone-3", parentWidget);
+    if (m_isDir && isRepoRoot(m_path)) {
+        addAction(menu, "Open Repo", "open", "folder-open", parentWidget);
+    }
+    menu->addSeparator();
+    addAction(menu, "Fetch", "fetch", "mail-receive", parentWidget);
+    addAction(menu, "Status", "status", "view-refresh", parentWidget);
+    addAction(menu, "Log", "log", "preferences-system-log", parentWidget);
+    addAction(menu, "Commit", "commit", "document-save", parentWidget);
+    addAction(menu, "Pull", "pull", "go-down", parentWidget);
+    addAction(menu, "Push", "push", "go-up", parentWidget);
+    if (!m_isDir) {
+        addAction(menu, "Diff", "diff", "text-x-generic", parentWidget);
+    } else {
+        addAction(menu, "Diff", "repostatus", "view-refresh", parentWidget);
+    }
+    addAction(menu, "Rebase", "rebase", "edit-redo", parentWidget);
+}
+
+void GitDolphinPlugin::addStashActions(QMenu* menu, QWidget* parentWidget) {
+    addAction(menu, "Stash List", "stash list", "view-history", parentWidget);
+    addAction(menu, "Stash Push", "stash push", "list-add", parentWidget);
+    addAction(menu, "Stash Pop", "stash pop", "go-previous", parentWidget);
+    addAction(menu, "Stash Drop", "stash drop", "edit-delete", parentWidget);
+    addAction(menu, "Stash Apply", "stash apply", "edit-paste", parentWidget);
+}
+
+void GitDolphinPlugin::addBranchActions(QMenu* menu, QWidget* parentWidget) {
+    addAction(menu, "Branch/Tag", "branch", "bookmark-new", parentWidget);
+    addAction(menu, "Merge", "merge", "branch", parentWidget);
+    addAction(menu, "Cherry Pick", "cherrypick", "edit-copy", parentWidget);
+}
+
+void GitDolphinPlugin::addSettingsActions(QMenu* menu, QWidget* parentWidget) {
+    addAction(menu, "Settings", "settings", "configure", parentWidget);
+    addAction(menu, "Revision Graph", "revisiongraph", "view-statistics", parentWidget);
+    if (!m_isDir) {
+        addAction(menu, "Delete", "remove", "edit-delete", parentWidget);
+        addAction(menu, "Add to .gitignore", "gitignore", "document-properties", parentWidget);
+    }
+    addAction(menu, "About", "about", "help-about", parentWidget);
 }
 
 QList<QAction*> GitDolphinPlugin::actions(const KFileItemListProperties& fileItemInfos, QWidget* parentWidget) {
@@ -53,47 +231,109 @@ QList<QAction*> GitDolphinPlugin::actions(const KFileItemListProperties& fileIte
     }
 
     m_path = url.toLocalFile();
-    QDir dir(m_path);
-    bool hasGit = dir.exists(".git");
-    bool isDir = fileItemInfos.isDirectory();
+    QFileInfo fileInfo(m_path);
+    m_isDir = fileInfo.isDir();
+    m_hasGit = isInGitRepo(m_path);
 
-    QMenu* menu = new QMenu(i18n("togit.ai"), parentWidget);
-    menu->setIcon(QIcon::fromTheme("FB81_TortoiseGitProc.0"));
+    QMenu* mainMenu = new QMenu(i18n("togit.ai"), parentWidget);
+    mainMenu->setIcon(QIcon::fromTheme("FB81_TortoiseGitProc.0"));
 
-    auto addAction = [&](const char* name, const char* cmd, const char* icon) {
-        QAction* a = new QAction(QIcon::fromTheme(icon), i18n(name), parentWidget);
-        connect(a, &QAction::triggered, this, [this, cmd]() { onActionTriggered(cmd, m_path); });
-        menu->addAction(a);
-    };
+    int menuStyle = getMenuStyle();
 
-    if (!hasGit && isDir) {
-        addAction("Init Here", "init", "clone-3");
-        addAction("Clone", "clone", "clone-3");
-    }
-
-    if (hasGit || !isDir) {
-        addAction("About", "about", "FB81_TortoiseGitProc.0");
-        addAction("Status", "status", "menuupdate-3");
-        addAction("Log", "log", "preferences-log");
-        addAction("Commit", "commit", "menucommit-3");
-        addAction("Pull", "pull", "pull1-4");
-        addAction("Push", "push", "Push-3");
-        if (!isDir) {
-            addAction("Diff", "diff", "OneWayDiff");
+    if (menuStyle == 1) { // categorized
+        // Categorized menu structure
+        if (!m_hasGit && m_isDir) {
+            QMenu* repoMenu = createSubMenu("Repository", "package-x-generic", parentWidget);
+            addAction(repoMenu, "Init Here", "init", "clone-3", parentWidget);
+            addAction(repoMenu, "Clone", "clone", "clone-3", parentWidget);
+            mainMenu->addMenu(repoMenu);
         }
-        addAction("Rebase", "rebase", "menurebase-2");
-        addAction("Stash List", "reflog /ref:refs/stash", "status");
-        addAction("Settings", "settings", "menusettings-4");
-        addAction("Revision Graph", "revisiongraph", "menurevisiongraph-5");
-        addAction("Remove (Keep Locally)", "remove", "menuskip-4");
+
+        if (m_hasGit) {
+            // Repository submenu
+            QMenu* repoMenu = createSubMenu("Repository", "package-x-generic", parentWidget);
+            addRepositoryActions(repoMenu, parentWidget);
+            mainMenu->addMenu(repoMenu);
+
+            // Stash submenu (only for folders)
+            if (m_isDir) {
+                QMenu* stashMenu = createSubMenu("Stash", "package-x-generic", parentWidget);
+                addStashActions(stashMenu, parentWidget);
+                mainMenu->addMenu(stashMenu);
+            }
+
+            // Branch submenu (only for folders)
+            if (m_isDir) {
+                QMenu* branchMenu = createSubMenu("Branch", "bookmark-new", parentWidget);
+                addBranchActions(branchMenu, parentWidget);
+                mainMenu->addMenu(branchMenu);
+            }
+
+            // Settings submenu (always available in git repos)
+            QMenu* settingsMenu = createSubMenu("Settings", "configure", parentWidget);
+            addSettingsActions(settingsMenu, parentWidget);
+            mainMenu->addMenu(settingsMenu);
+        }
+    } else { // flat
+        // Flat menu (original style but with all actions)
+        if (!m_hasGit && m_isDir) {
+            addAction(mainMenu, "Init Here", "init", "clone-3", parentWidget);
+            addAction(mainMenu, "Clone", "clone", "clone-3", parentWidget);
+        }
+
+        if (m_hasGit) {
+            if (m_isDir && isRepoRoot(m_path)) {
+                addAction(mainMenu, "Open Repo", "open", "folder-open", parentWidget);
+            }
+            addAction(mainMenu, "Fetch", "fetch", "mail-receive", parentWidget);
+            addAction(mainMenu, "Status", "status", "view-refresh", parentWidget);
+            addAction(mainMenu, "Log", "log", "preferences-system-log", parentWidget);
+            addAction(mainMenu, "Commit", "commit", "document-save", parentWidget);
+            addAction(mainMenu, "Pull", "pull", "go-down", parentWidget);
+            addAction(mainMenu, "Push", "push", "go-up", parentWidget);
+            
+            if (!m_isDir) {
+                addAction(mainMenu, "Diff", "diff", "text-x-generic", parentWidget);
+            } else {
+                addAction(mainMenu, "Diff", "repostatus", "view-refresh", parentWidget);
+            }
+            
+            addAction(mainMenu, "Rebase", "rebase", "edit-redo", parentWidget);
+
+            if (m_isDir) {
+                addAction(mainMenu, "Stash List", "stash list", "view-history", parentWidget);
+                addAction(mainMenu, "Stash Push", "stash push", "list-add", parentWidget);
+                addAction(mainMenu, "Stash Pop", "stash pop", "go-previous", parentWidget);
+                addAction(mainMenu, "Stash Drop", "stash drop", "edit-delete", parentWidget);
+                addAction(mainMenu, "Stash Apply", "stash apply", "edit-paste", parentWidget);
+                
+                addAction(mainMenu, "Branch/Tag", "branch", "bookmark-new", parentWidget);
+                addAction(mainMenu, "Merge", "merge", "branch", parentWidget);
+                addAction(mainMenu, "Cherry Pick", "cherrypick", "edit-copy", parentWidget);
+            }
+
+            addAction(mainMenu, "Settings", "settings", "configure", parentWidget);
+            addAction(mainMenu, "Revision Graph", "revisiongraph", "view-statistics", parentWidget);
+            
+            if (!m_isDir) {
+                addAction(mainMenu, "Delete", "remove", "edit-delete", parentWidget);
+                addAction(mainMenu, "Add to .gitignore", "gitignore", "document-properties", parentWidget);
+            }
+            addAction(mainMenu, "About", "about", "help-about", parentWidget);
+        }
     }
 
-    if (!menu->actions().isEmpty()) {
-        QAction* menuAction = menu->menuAction();
+    // Also show Settings action for non-git directories (flat style)
+    if (!m_hasGit && m_isDir && menuStyle == 0) {
+        addAction(mainMenu, "Settings", "settings", "configure", parentWidget);
+    }
+
+    if (!mainMenu->actions().isEmpty()) {
+        QAction* menuAction = mainMenu->menuAction();
         menuAction->setIcon(QIcon::fromTheme("FB81_TortoiseGitProc.0"));
         actionList.append(menuAction);
     } else {
-        delete menu;
+        delete mainMenu;
     }
 
     return actionList;

@@ -1,0 +1,215 @@
+use crate::config::Config;
+use crate::defaults::write_default_files;
+use crate::migration::{load_config, save_config, validate_config, get_schema_string};
+use crate::schema::get_schema_json;
+use anyhow::Result;
+use clap::{Parser, Subcommand};
+use std::path::PathBuf;
+
+#[derive(Parser)]
+#[command(name = "togit-config")]
+#[command(about = "Configuration management for togit.ai", long_about = None)]
+struct Cli {
+    #[command(subcommand)]
+    command: Commands,
+}
+
+#[derive(Subcommand)]
+enum Commands {
+    /// Validate config against schema
+    Validate {
+        /// Path to config file (default: ~/.config/togit.ai/config.json)
+        #[arg(short, long)]
+        config: Option<PathBuf>,
+    },
+    /// Get a config value by key (dot notation)
+    Get {
+        /// Key to get (e.g., menuStyle, toolPaths.diff)
+        key: String,
+        /// Path to config file
+        #[arg(short, long)]
+        config: Option<PathBuf>,
+    },
+    /// Set a config value by key
+    Set {
+        /// Key to set (e.g., menuStyle, toolPaths.diff)
+        key: String,
+        /// Value to set
+        value: String,
+        /// Path to config file
+        #[arg(short, long)]
+        config: Option<PathBuf>,
+    },
+    /// Run migration from old .path files
+    Migrate {
+        /// Path to config directory
+        #[arg(short, long)]
+        config_dir: Option<PathBuf>,
+    },
+    /// Show current config as JSON
+    Show {
+        /// Path to config file
+        #[arg(short, long)]
+        config: Option<PathBuf>,
+    },
+    /// Write default config and schema files
+    Init {
+        /// Force overwrite existing files
+        #[arg(short, long)]
+        force: bool,
+    },
+    /// Output schema as JSON
+    Schema,
+}
+
+pub fn run_cli() -> Result<()> {
+    let cli = Cli::parse();
+
+    match cli.command {
+        Commands::Validate { config } => {
+            let config_path = config.unwrap_or_else(|| {
+                dirs::config_dir()
+                    .map(|p| p.join("togit.ai/config.json"))
+                    .unwrap_or_else(|| PathBuf::from("config.json"))
+            });
+            let content = std::fs::read_to_string(&config_path)?;
+            let json: serde_json::Value = serde_json::from_str(&content)?;
+            validate_config(&json)?;
+            println!("Config is valid");
+            Ok(())
+        }
+        Commands::Get { key, config } => {
+            let config = load_config_from(config)?;
+            let value = get_nested_value(&config, &key)?;
+            println!("{}", value);
+            Ok(())
+        }
+        Commands::Set { key, value, config } => {
+            let mut config_obj = load_config_from(config)?;
+            set_nested_value(&mut config_obj, &key, &value)?;
+            save_config(&config_obj)?;
+            println!("Set {} = {}", key, value);
+            Ok(())
+        }
+        Commands::Migrate { config_dir } => {
+            let dir = config_dir.unwrap_or_else(|| {
+                dirs::config_dir()
+                    .map(|p| p.join("togit.ai"))
+                    .unwrap_or_else(|| PathBuf::from("."))
+            });
+            let config = crate::migration::migrate_from_old_config(&dir)?;
+            save_config(&config)?;
+            println!("Migration complete");
+            Ok(())
+        }
+        Commands::Show { config } => {
+            let config = load_config_from(config)?;
+            println!("{}", serde_json::to_string_pretty(&config)?);
+            Ok(())
+        }
+        Commands::Init { force } => {
+            let config_dir = dirs::config_dir()
+                .map(|p| p.join("togit.ai"))
+                .unwrap_or_else(|| PathBuf::from("."));
+            let config_path = config_dir.join("config.json");
+            let schema_path = config_dir.join("config.schema.json");
+
+            if !force && (config_path.exists() || schema_path.exists()) {
+                eprintln!("Config files already exist. Use --force to overwrite.");
+                return Ok(());
+            }
+
+            write_default_files()?;
+            println!("Default config and schema written to {}", config_dir.display());
+            Ok(())
+        }
+        Commands::Schema => {
+            println!("{}", get_schema_string());
+            Ok(())
+        }
+    }
+}
+
+fn load_config_from(path: Option<PathBuf>) -> Result<Config> {
+    if let Some(path) = path {
+        let content = std::fs::read_to_string(&path)?;
+        let mut json: serde_json::Value = serde_json::from_str(&content)?;
+        crate::migration::migrate_config_version(&mut json)?;
+        validate_config(&json)?;
+        Ok(serde_json::from_value(json)?)
+    } else {
+        load_config()
+    }
+}
+
+fn get_nested_value(config: &Config, key: &str) -> Result<String> {
+    let json = serde_json::to_value(config)?;
+    let parts: Vec<&str> = key.split('.').collect();
+    let mut current = &json;
+    for part in parts {
+        current = current.get(part).ok_or_else(|| anyhow::anyhow!("Key not found: {}", key))?;
+    }
+    Ok(match current {
+        serde_json::Value::String(s) => s.clone(),
+        _ => current.to_string(),
+    })
+}
+
+fn set_nested_value(config: &mut Config, key: &str, value: &str) -> Result<()> {
+    let parts: Vec<&str> = key.split('.').collect();
+    match parts.as_slice() {
+        ["menuStyle"] => {
+            config.menu_style = match value.to_lowercase().as_str() {
+                "flat" => crate::config::MenuStyle::Flat,
+                "categorized" => crate::config::MenuStyle::Categorized,
+                _ => return Err(anyhow::anyhow!("Invalid menu style: {}", value)),
+            };
+        }
+        ["toolPaths", tool] => {
+            match *tool {
+                "diff" => config.tool_paths.diff = Some(value.to_string()),
+                "log" => config.tool_paths.log = Some(value.to_string()),
+                "revisiongraph" => config.tool_paths.revisiongraph = Some(value.to_string()),
+                "tortoisegit" => config.tool_paths.tortoisegit = Some(value.to_string()),
+                "git" => config.tool_paths.git = value.to_string(),
+                "gitGui" => config.tool_paths.git_gui = value.to_string(),
+                "gitk" => config.tool_paths.gitk = value.to_string(),
+                _ => return Err(anyhow::anyhow!("Unknown tool path: {}", tool)),
+            }
+        }
+        ["actionVisibility", action] => {
+            let visibility = value.parse::<bool>()?;
+            match *action {
+                "init" => config.action_visibility.init = visibility,
+                "clone" => config.action_visibility.clone = visibility,
+                "open" => config.action_visibility.open = visibility,
+                "fetch" => config.action_visibility.fetch = visibility,
+                "status" => config.action_visibility.status = visibility,
+                "log" => config.action_visibility.log = visibility,
+                "commit" => config.action_visibility.commit = visibility,
+                "pull" => config.action_visibility.pull = visibility,
+                "push" => config.action_visibility.push = visibility,
+                "diff" => config.action_visibility.diff = visibility,
+                "repostatus" => config.action_visibility.repostatus = visibility,
+                "rebase" => config.action_visibility.rebase = visibility,
+                "stashList" => config.action_visibility.stash_list = visibility,
+                "stashPush" => config.action_visibility.stash_push = visibility,
+                "stashPop" => config.action_visibility.stash_pop = visibility,
+                "stashDrop" => config.action_visibility.stash_drop = visibility,
+                "stashApply" => config.action_visibility.stash_apply = visibility,
+                "branch" => config.action_visibility.branch = visibility,
+                "merge" => config.action_visibility.merge = visibility,
+                "cherrypick" => config.action_visibility.cherrypick = visibility,
+                "gitignore" => config.action_visibility.gitignore = visibility,
+                "remove" => config.action_visibility.remove = visibility,
+                "config" => config.action_visibility.config = visibility,
+                "revisiongraph" => config.action_visibility.revisiongraph = visibility,
+                "about" => config.action_visibility.about = visibility,
+                "settings" => config.action_visibility.settings = visibility,
+                _ => return Err(anyhow::anyhow!("Unknown action: {}", action)),
+            }
+        }
+        _ => return Err(anyhow::anyhow!("Unknown key: {}", key)),
+    }
+    Ok(())
+}

@@ -1,0 +1,29 @@
+[package]
+name = "togit-config"
+version = "0.1.0"
+edition = "2021"
+description = "Configuration library for togit.ai with JSON schema validation, migration, and C FFI"
+license = "MIT"
+repository = "https://github.com/yourusername/TortoiseGitLinux"
+
+[lib]
+name = "togit_config"
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+jsonschema = "0.20"
+dirs = "5.0"
+anyhow = "1.0"
+clap = { version = "4.5", features = ["derive"] }
+thiserror = "1.0"
+lazy_static = "1.4"
+
+[build-dependencies]
+cbindgen = "0.26"
+
+[profile.release]
+lto = true
+strip = true
+opt-level = "z"

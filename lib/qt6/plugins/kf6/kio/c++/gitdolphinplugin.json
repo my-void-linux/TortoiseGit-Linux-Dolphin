@@ -1,6 +1,5 @@
 {
     "KPlugin": {
-        "Id": "gitdolphinplugin",
         "Name": "Git Dolphin Plugin",
         "Description": "Git context menu actions for Dolphin",
         "ServiceTypes": ["KFileItemAction/Plugin"],

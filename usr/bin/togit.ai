@@ -1,8 +1,14 @@
 #!/bin/bash
 # togit.ai - Native Git command wrapper for togit.ai Dolphin plugin
 # Handles git commands with optional TortoiseGit integration via Wine
+# Uses JSON config at ~/.config/togit.ai/config.json
 
 set -euo pipefail
+
+# Config file paths
+CONFIG_DIR="${HOME}/.config/togit.ai"
+CONFIG_FILE="${CONFIG_DIR}/config.json"
+TOGIT_CONFIG_CLI="togit-config"
 
 usage() {
     cat <<EOF
@@ -36,22 +42,13 @@ Commands:
   revisiongraph           Show revision graph (TortoiseGit or gitk)
   delete                  Remove file from index (keep locally) - alias for remove
   about                   Show about info
+  settings                Show settings info
 
 Environment:
   GIT_PATH                Git executable (default: git)
   TOGIT_CMD               togit.ai executable path
-  TOGIT_CONFIG            Path to revisiongraph config (default: ~/.config/togit.ai/revisiongraph.path)
-  TOGIT_DIFF_CONFIG       Path to diff config (default: ~/.config/togit.ai/diff.path)
-  TOGIT_LOG_CONFIG        Path to log config (default: ~/.config/togit.ai/log.path)
-  TOGIT_TORTOISE_CONFIG   Path to tortoiseGitCmd config (default: ~/.config/togit.ai/tortoisegit.path)
-  TOGIT_MENU_STYLE        Menu style: flat or categorized (default: flat)
 
-Config files (in ~/.config/togit.ai/):
-  revisiongraph.path      Path to TortoiseGitProc.exe
-  diff.path               Path to BeyondCompare (bcompare)
-  log.path                Path to gitk
-  tortoisegit.path        Path to tortoiseGitCmd script
-  menu.style              "flat" or "categorized"
+Config file: ~/.config/togit.ai/config.json (managed by togit-config)
 
 Examples:
   togit.ai init /path/to/dir
@@ -118,14 +115,38 @@ show_info() {
     kdialog --msgbox "$1" --title "$2" 2>/dev/null || zenity --info --title="$2" --text="$1" 2>/dev/null || echo "$1"
 }
 
-run_gitk() {
-    LOG_CONFIG_FILE="${TOGIT_LOG_CONFIG:-${HOME}/.config/togit.ai/log.path}"
-    LOG_TOOL_PATH=""
-    if [[ -f "$LOG_CONFIG_FILE" ]]; then
-        LOG_TOOL_PATH="$(cat "$LOG_CONFIG_FILE" | head -1 | xargs)"
+# Load tool path from JSON config (with fallback to old .path files)
+get_tool_path() {
+    local tool="$1"
+    local path=""
+
+    # Try togit-config CLI first
+    if command -v "$TOGIT_CONFIG_CLI" >/dev/null 2>&1; then
+        path="$("$TOGIT_CONFIG_CLI" get "toolPaths.$tool" 2>/dev/null || true)"
     fi
-    if [[ -n "$LOG_TOOL_PATH" && -x "$LOG_TOOL_PATH" ]]; then
-        exec "$LOG_TOOL_PATH" --all
+
+    # Fallback to old .path files
+    if [[ -z "$path" ]]; then
+        local old_file="${CONFIG_DIR}/${tool}.path"
+        if [[ -f "$old_file" ]]; then
+            path="$(cat "$old_file" | head -1 | xargs)"
+        fi
+    fi
+
+    # Fallback to environment variable
+    local env_var="TOGIT_${tool^^}_CONFIG"
+    env_var="${env_var//-/_}"
+    if [[ -z "$path" && -n "${!env_var:-}" ]]; then
+        path="${!env_var}"
+    fi
+
+    echo "$path"
+}
+
+run_gitk() {
+    local log_path="$(get_tool_path "log")"
+    if [[ -n "$log_path" && -x "$log_path" ]]; then
+        exec "$log_path" --all
     elif command -v gitk >/dev/null 2>&1; then
         exec gitk --all
     else
@@ -135,7 +156,10 @@ run_gitk() {
 }
 
 run_git_gui() {
-    if command -v git-gui >/dev/null 2>&1; then
+    local git_gui_path="$(get_tool_path "gitGui")"
+    if [[ -n "$git_gui_path" && -x "$git_gui_path" ]]; then
+        exec "$git_gui_path" "$@"
+    elif command -v git-gui >/dev/null 2>&1; then
         exec git gui "$@"
     else
         show_error "git-gui not installed. Install git-gui package."
@@ -144,27 +168,19 @@ run_git_gui() {
 }
 
 run_tortoisegit() {
-    CONFIG_FILE="${TOGIT_TORTOISE_CONFIG:-${HOME}/.config/togit.ai/tortoisegit.path}"
-    TORTOISE_CMD=""
-    if [[ -f "$CONFIG_FILE" ]]; then
-        TORTOISE_CMD="$(cat "$CONFIG_FILE" | head -1 | xargs)"
-    fi
-    if [[ -n "$TORTOISE_CMD" && -x "$TORTOISE_CMD" ]]; then
-        log_action "calling tortoiseGitCmd: $TORTOISE_CMD $*"
-        exec "$TORTOISE_CMD" "$@"
+    local tortoisegit_path="$(get_tool_path "tortoisegit")"
+    if [[ -n "$tortoisegit_path" && -x "$tortoisegit_path" ]]; then
+        log_action "calling tortoiseGitCmd: $tortoisegit_path $*"
+        exec "$tortoisegit_path" "$@"
     else
         return 1
     fi
 }
 
 run_bcompare() {
-    DIFF_CONFIG_FILE="${TOGIT_DIFF_CONFIG:-${HOME}/.config/togit.ai/diff.path}"
-    DIFF_TOOL_PATH=""
-    if [[ -f "$DIFF_CONFIG_FILE" ]]; then
-        DIFF_TOOL_PATH="$(cat "$DIFF_CONFIG_FILE" | head -1 | xargs)"
-    fi
-    if [[ -n "$DIFF_TOOL_PATH" && -x "$DIFF_TOOL_PATH" ]]; then
-        echo "$DIFF_TOOL_PATH"
+    local diff_path="$(get_tool_path "diff")"
+    if [[ -n "$diff_path" && -x "$diff_path" ]]; then
+        echo "$diff_path"
     elif command -v bcompare >/dev/null 2>&1; then
         echo "bcompare"
     else
@@ -378,7 +394,7 @@ EOF
 
     settings)
         log_action "settings"
-        show_info "Settings menu - configure via ~/.config/togit.ai/ files:\n- revisiongraph.path\n- diff.path\n- log.path\n- tortoisegit.path\n- menu.style (flat/categorized)" "togit.ai Settings"
+        show_info "Settings menu - configure via ~/.config/togit.ai/config.json\nRun 'togit-config' to manage settings." "togit.ai Settings"
         ;;
 
     *)

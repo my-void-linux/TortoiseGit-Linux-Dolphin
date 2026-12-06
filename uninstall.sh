@@ -1,6 +1,6 @@
 #!/bin/bash
 # togit.ai KIO Plugin Uninstallation Script
-# Removes C++ plugin, command wrapper, and config files
+# Removes C++ plugin, command wrapper, config library, and config files
 
 set -e
 
@@ -40,11 +40,13 @@ scope_choice=${scope_choice:-1}
 if [[ "$scope_choice" == "1" ]]; then
     PLUGIN_DIR="$HOME/.local/lib/qt6/plugins/kf6/kfileitemaction"
     BIN_DIR="$HOME/.local/bin"
+    LIB_DIR="$HOME/.local/lib"
     CONFIG_DIR="$HOME/.config/togit.ai"
     USE_SUDO=""
 elif [[ "$scope_choice" == "2" ]]; then
     PLUGIN_DIR="/usr/lib/qt6/plugins/kf6/kfileitemaction"
     BIN_DIR="/usr/bin"
+    LIB_DIR="/usr/lib"
     CONFIG_DIR="/etc/xdg/togit.ai"
     USE_SUDO="sudo"
 else
@@ -65,13 +67,24 @@ else
     print_info "Plugin not found: $PLUGIN_DIR"
 fi
 
-# Remove command wrapper
-print_info "Removing command wrapper..."
-if [[ -f "$BIN_DIR/togit.ai" ]]; then
-    $USE_SUDO rm -f "$BIN_DIR/togit.ai"
-    print_success "Command wrapper removed from $BIN_DIR"
+# Remove command wrappers
+print_info "Removing command wrappers..."
+for wrapper in togit.ai togit-config; do
+    if [[ -f "$BIN_DIR/$wrapper" ]]; then
+        $USE_SUDO rm -f "$BIN_DIR/$wrapper"
+        print_success "Command wrapper $wrapper removed from $BIN_DIR"
+    else
+        print_info "Command wrapper $wrapper not found: $BIN_DIR/$wrapper"
+    fi
+done
+
+# Remove library
+print_info "Removing togit-config library..."
+if [[ -f "$LIB_DIR/libtogit_config.so" ]]; then
+    $USE_SUDO rm -f "$LIB_DIR/libtogit_config.so"
+    print_success "Library removed from $LIB_DIR"
 else
-    print_info "Command wrapper not found: $BIN_DIR/togit.ai"
+    print_info "Library not found: $LIB_DIR/libtogit_config.so"
 fi
 
 # Remove config files
