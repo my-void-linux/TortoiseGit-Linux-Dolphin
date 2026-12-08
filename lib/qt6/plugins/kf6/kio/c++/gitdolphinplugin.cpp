@@ -254,36 +254,94 @@ QList<QAction*> GitDolphinPlugin::actions(const KFileItemListProperties& fileIte
     int menuStyle = getMenuStyle();
 
     if (menuStyle == 1) { // categorized
-        // Categorized menu structure
+        // Non-git folder: flat init/clone
         if (!m_hasGit && m_isDir) {
             addAction(targetMenu, "Init Here", "init", "clone-3", parentWidget);
             addAction(targetMenu, "Clone", "clone", "clone-3", parentWidget);
         }
 
         if (m_hasGit) {
-            // Repository submenu
-            QMenu* repoMenu = createSubMenu("Repository", "package-x-generic", parentWidget);
-            addRepositoryActions(repoMenu, parentWidget);
-            targetMenu->addMenu(repoMenu);
+            // Build menus dynamically from config
+#ifdef TOGIT_CONFIG_AVAILABLE
+            if (m_configHandle) {
+                int groupCount = togit_config_get_menu_groups_count(m_configHandle);
+                for (int g = 0; g < groupCount; g++) {
+                    char* groupName = togit_config_get_menu_group_name(m_configHandle, g);
+                    if (!groupName) continue;
+                    QString gName = QString::fromUtf8(groupName);
+                    togit_config_free_string(groupName);
 
-            // Stash submenu (only for folders)
-            if (m_isDir) {
-                QMenu* stashMenu = createSubMenu("Stash", "package-x-generic", parentWidget);
-                addStashActions(stashMenu, parentWidget);
-                targetMenu->addMenu(stashMenu);
+                    // Stash/Branch only for folders
+                    if ((gName == "Stash" || gName == "Branch") && !m_isDir) continue;
+
+                    QMenu* subMenu = createSubMenu(gName.toStdString().c_str(), "package-x-generic", parentWidget);
+                    int actionCount = togit_config_get_menu_group_action_count(m_configHandle, gName.toUtf8().constData());
+                    for (int a = 0; a < actionCount; a++) {
+                        char* actionId = togit_config_get_menu_group_action(m_configHandle, gName.toUtf8().constData(), a);
+                        if (!actionId) continue;
+                        QString aid = QString::fromUtf8(actionId);
+                        togit_config_free_string(actionId);
+
+                        if (!isActionVisible(aid.toUtf8().constData())) continue;
+
+                        // Map action ID to display name + icon
+                        struct ActionInfo { const char* name; const char* icon; };
+                        static const struct { const char* id; const char* name; const char* icon; } actionMap[] = {
+                            {"init", "Init Here", "clone-3"}, {"clone", "Clone", "clone-3"},
+                            {"open", "Open Repo", "folder-open"}, {"fetch", "Fetch", "mail-receive"},
+                            {"status", "Status", "view-refresh"}, {"log", "Log", "preferences-system-log"},
+                            {"commit", "Commit", "document-save"}, {"pull", "Pull", "go-down"},
+                            {"push", "Push", "go-up"}, {"diff", "Diff", "text-x-generic"},
+                            {"repostatus", "Diff", "view-refresh"}, {"rebase", "Rebase", "edit-redo"},
+                            {"stash list", "Stash List", "view-history"}, {"stash push", "Stash Push", "list-add"},
+                            {"stash pop", "Stash Pop", "go-previous"}, {"stash drop", "Stash Drop", "edit-delete"},
+                            {"stash apply", "Stash Apply", "edit-paste"}, {"branch", "Branch/Tag", "bookmark-new"},
+                            {"merge", "Merge", "branch"}, {"cherrypick", "Cherry Pick", "edit-copy"},
+                            {"gitignore", "Add to .gitignore", "document-properties"}, {"remove", "Delete", "edit-delete"},
+                            {"config", "Config", "configure"}, {"revisiongraph", "Revision Graph", "view-statistics"},
+                            {"about", "About", "help-about"}, {"settings", "Settings", "configure"}
+                        };
+
+                        const char* displayName = aid.toUtf8().constData();
+                        const char* icon = "application-x-executable";
+                        for (const auto& entry : actionMap) {
+                            if (strcmp(aid.toUtf8().constData(), entry.id) == 0) {
+                                displayName = entry.name;
+                                icon = entry.icon;
+                                break;
+                            }
+                        }
+
+                        // Special: open only at repo root, remove/gitignore only for files
+                        if (aid == "open" && !(m_isDir && isRepoRoot(m_path))) continue;
+                        if ((aid == "remove" || aid == "gitignore") && m_isDir) continue;
+                        if (aid == "diff" && m_isDir) {
+                            // use repostatus instead for directories - skip diff, handled by repostatus
+                        }
+
+                        addAction(subMenu, displayName, aid.toUtf8().constData(), icon, parentWidget);
+                    }
+                    targetMenu->addMenu(subMenu);
+                }
+            } else
+#endif
+            {
+                // Fallback: hardcoded groups
+                QMenu* repoMenu = createSubMenu("Repository", "package-x-generic", parentWidget);
+                addRepositoryActions(repoMenu, parentWidget);
+                targetMenu->addMenu(repoMenu);
+                if (m_isDir) {
+                    QMenu* stashMenu = createSubMenu("Stash", "package-x-generic", parentWidget);
+                    addStashActions(stashMenu, parentWidget);
+                    targetMenu->addMenu(stashMenu);
+                    QMenu* branchMenu = createSubMenu("Branch", "bookmark-new", parentWidget);
+                    addBranchActions(branchMenu, parentWidget);
+                    targetMenu->addMenu(branchMenu);
+                }
+                QMenu* settingsMenu = createSubMenu("Settings", "configure", parentWidget);
+                addSettingsActions(settingsMenu, parentWidget);
+                targetMenu->addMenu(settingsMenu);
             }
-
-            // Branch submenu (only for folders)
-            if (m_isDir) {
-                QMenu* branchMenu = createSubMenu("Branch", "bookmark-new", parentWidget);
-                addBranchActions(branchMenu, parentWidget);
-                targetMenu->addMenu(branchMenu);
-            }
-
-            // Settings submenu (always available in git repos)
-            QMenu* settingsMenu = createSubMenu("Settings", "configure", parentWidget);
-            addSettingsActions(settingsMenu, parentWidget);
-            targetMenu->addMenu(settingsMenu);
         }
     } else { // flat
         // Flat menu (original style but with all actions)

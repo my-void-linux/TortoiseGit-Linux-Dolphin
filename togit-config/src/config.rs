@@ -13,6 +13,8 @@ pub struct Config {
     pub tool_paths: ToolPaths,
     pub action_visibility: ActionVisibility,
     pub custom_commands: Vec<CustomCommand>,
+    #[serde(default = "default_menus")]
+    pub menus: HashMap<String, Vec<String>>,
 }
 
 impl Default for Config {
@@ -24,6 +26,7 @@ impl Default for Config {
             tool_paths: ToolPaths::default(),
             action_visibility: ActionVisibility::default(),
             custom_commands: Vec::new(),
+            menus: default_menus(),
         }
     }
 }
@@ -178,6 +181,27 @@ impl Default for ActionVisibility {
 
 fn default_true() -> bool {
     true
+}
+
+fn default_menus() -> HashMap<String, Vec<String>> {
+    let mut m = HashMap::new();
+    m.insert("Repository".to_string(), vec![
+        "open".to_string(), "fetch".to_string(), "status".to_string(),
+        "log".to_string(), "commit".to_string(), "pull".to_string(),
+        "push".to_string(), "diff".to_string(), "rebase".to_string(),
+        "revisiongraph".to_string(), "config".to_string(),
+    ]);
+    m.insert("Stash".to_string(), vec![
+        "stash list".to_string(), "stash push".to_string(), "stash pop".to_string(),
+        "stash drop".to_string(), "stash apply".to_string(),
+    ]);
+    m.insert("Branch".to_string(), vec![
+        "branch".to_string(), "merge".to_string(), "cherrypick".to_string(),
+    ]);
+    m.insert("Settings".to_string(), vec![
+        "gitignore".to_string(), "remove".to_string(), "settings".to_string(), "about".to_string(),
+    ]);
+    m
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]

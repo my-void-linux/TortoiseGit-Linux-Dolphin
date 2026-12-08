@@ -116,6 +116,26 @@ char *togit_config_get_schema(void);
  */
 char *togit_config_get_config_dir(void);
 
+/**
+ * Get number of menu groups
+ */
+int togit_config_get_menu_groups_count(struct ConfigHandle *handle);
+
+/**
+ * Get menu group name at index (caller must free with togit_config_free_string)
+ */
+char *togit_config_get_menu_group_name(struct ConfigHandle *handle, int index);
+
+/**
+ * Get number of actions in a menu group
+ */
+int togit_config_get_menu_group_action_count(struct ConfigHandle *handle, const char *group);
+
+/**
+ * Get action ID at index in a menu group (caller must free with togit_config_free_string)
+ */
+char *togit_config_get_menu_group_action(struct ConfigHandle *handle, const char *group, int index);
+
 #ifdef __cplusplus
 } // extern "C"
 #endif // __cplusplus

@@ -60,6 +60,30 @@ enum Commands {
     },
     /// Output schema as JSON
     Schema,
+    /// List all menu groups and their actions
+    Menus {
+        /// Path to config file
+        #[arg(short, long)]
+        config: Option<PathBuf>,
+    },
+    /// Move an action to a menu group
+    Move {
+        /// Action ID to move (e.g., revisiongraph, stash push)
+        action: String,
+        /// Target group name (e.g., Repository, Stash)
+        group: String,
+        /// Path to config file
+        #[arg(short, long)]
+        config: Option<PathBuf>,
+    },
+    /// Remove an action from all groups (move to top level)
+    Ungroup {
+        /// Action ID to ungroup
+        action: String,
+        /// Path to config file
+        #[arg(short, long)]
+        config: Option<PathBuf>,
+    },
 }
 
 pub fn run_cli() -> Result<()> {
@@ -125,6 +149,37 @@ pub fn run_cli() -> Result<()> {
         }
         Commands::Schema => {
             println!("{}", get_schema_string());
+            Ok(())
+        }
+        Commands::Menus { config } => {
+            let config = load_config_from(config)?;
+            for (group, actions) in &config.menus {
+                println!("{}:", group);
+                for action in actions {
+                    println!("  - {}", action);
+                }
+            }
+            Ok(())
+        }
+        Commands::Move { action, group, config } => {
+            let mut config_obj = load_config_from(config)?;
+            // Remove action from all groups first
+            for (_, actions) in config_obj.menus.iter_mut() {
+                actions.retain(|a| a != &action);
+            }
+            // Add to target group (create if needed)
+            config_obj.menus.entry(group.clone()).or_insert_with(Vec::new).push(action.clone());
+            save_config(&config_obj)?;
+            println!("Moved '{}' to group '{}'", action, group);
+            Ok(())
+        }
+        Commands::Ungroup { action, config } => {
+            let mut config_obj = load_config_from(config)?;
+            for (_, actions) in config_obj.menus.iter_mut() {
+                actions.retain(|a| a != &action);
+            }
+            save_config(&config_obj)?;
+            println!("Ungrouped '{}'", action);
             Ok(())
         }
     }

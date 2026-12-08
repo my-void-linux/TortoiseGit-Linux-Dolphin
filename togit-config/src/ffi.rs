@@ -308,3 +308,66 @@ pub extern "C" fn togit_config_get_config_dir() -> *mut c_char {
         Err(_) => ptr::null_mut(),
     }
 }
+/// Get number of menu groups
+#[no_mangle]
+pub extern "C" fn togit_config_get_menu_groups_count(handle: *mut ConfigHandle) -> c_int {
+    if handle.is_null() {
+        return 0;
+    }
+    let handle = unsafe { &*handle };
+    handle.config.menus.len() as c_int
+}
+
+/// Get menu group name at index (caller must free with togit_config_free_string)
+#[no_mangle]
+pub extern "C" fn togit_config_get_menu_group_name(handle: *mut ConfigHandle, index: c_int) -> *mut c_char {
+    if handle.is_null() || index < 0 {
+        return ptr::null_mut();
+    }
+    let handle = unsafe { &*handle };
+    let idx = index as usize;
+    let keys: Vec<&String> = handle.config.menus.keys().collect();
+    if idx >= keys.len() {
+        return ptr::null_mut();
+    }
+    to_c_string(keys[idx].clone())
+}
+
+/// Get number of actions in a menu group
+#[no_mangle]
+pub extern "C" fn togit_config_get_menu_group_action_count(handle: *mut ConfigHandle, group: *const c_char) -> c_int {
+    if handle.is_null() || group.is_null() {
+        return 0;
+    }
+    let handle = unsafe { &*handle };
+    let group_str = unsafe {
+        match CStr::from_ptr(group).to_str() {
+            Ok(s) => s,
+            Err(_) => return 0,
+        }
+    };
+    match handle.config.menus.get(group_str) {
+        Some(actions) => actions.len() as c_int,
+        None => 0,
+    }
+}
+
+/// Get action ID at index in a menu group (caller must free with togit_config_free_string)
+#[no_mangle]
+pub extern "C" fn togit_config_get_menu_group_action(handle: *mut ConfigHandle, group: *const c_char, index: c_int) -> *mut c_char {
+    if handle.is_null() || group.is_null() || index < 0 {
+        return ptr::null_mut();
+    }
+    let handle = unsafe { &*handle };
+    let group_str = unsafe {
+        match CStr::from_ptr(group).to_str() {
+            Ok(s) => s,
+            Err(_) => return ptr::null_mut(),
+        }
+    };
+    let idx = index as usize;
+    match handle.config.menus.get(group_str) {
+        Some(actions) if idx < actions.len() => to_c_string(actions[idx].clone()),
+        _ => ptr::null_mut(),
+    }
+}

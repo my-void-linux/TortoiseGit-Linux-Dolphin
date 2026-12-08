@@ -75,6 +75,14 @@ const CONFIG_SCHEMA_STR: &str = r#"{
           "submenu": { "type": ["string", "null"], "description": "Submenu name for categorized style" }
         }
       }
+    },
+    "menus": {
+      "type": "object",
+      "description": "Maps group names to arrays of action IDs. Actions not in any group appear at top level.",
+      "additionalProperties": {
+        "type": "array",
+        "items": { "type": "string" }
+      }
     }
   }
 }"#;
