@@ -180,8 +180,6 @@ void GitDolphinPlugin::addAction(QMenu* menu, const char* name, const char* cmd,
 }
 
 void GitDolphinPlugin::addRepositoryActions(QMenu* menu, QWidget* parentWidget) {
-    addAction(menu, "Init Here", "init", "clone-3", parentWidget);
-    addAction(menu, "Clone", "clone", "clone-3", parentWidget);
     if (m_isDir && isRepoRoot(m_path)) {
         addAction(menu, "Open Repo", "open", "folder-open", parentWidget);
     }
@@ -258,10 +256,8 @@ QList<QAction*> GitDolphinPlugin::actions(const KFileItemListProperties& fileIte
     if (menuStyle == 1) { // categorized
         // Categorized menu structure
         if (!m_hasGit && m_isDir) {
-            QMenu* repoMenu = createSubMenu("Repository", "package-x-generic", parentWidget);
-            addAction(repoMenu, "Init Here", "init", "clone-3", parentWidget);
-            addAction(repoMenu, "Clone", "clone", "clone-3", parentWidget);
-            targetMenu->addMenu(repoMenu);
+            addAction(targetMenu, "Init Here", "init", "clone-3", parentWidget);
+            addAction(targetMenu, "Clone", "clone", "clone-3", parentWidget);
         }
 
         if (m_hasGit) {
