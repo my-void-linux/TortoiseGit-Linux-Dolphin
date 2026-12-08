@@ -14,6 +14,7 @@ const CONFIG_SCHEMA_STR: &str = r#"{
   "properties": {
     "version": { "type": "integer", "const": 1 },
     "menuStyle": { "type": "string", "enum": ["flat", "categorized"], "default": "categorized" },
+    "groupName": { "type": ["string", "null"], "default": null, "description": "Name of submenu group for all actions (except 'about'). If null, actions are at top level." },
     "toolPaths": {
       "type": "object",
       "additionalProperties": false,

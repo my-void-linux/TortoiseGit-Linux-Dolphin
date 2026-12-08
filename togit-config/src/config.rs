@@ -9,6 +9,7 @@ pub const CONFIG_VERSION: u32 = 1;
 pub struct Config {
     pub version: u32,
     pub menu_style: MenuStyle,
+    pub group_name: Option<String>,
     pub tool_paths: ToolPaths,
     pub action_visibility: ActionVisibility,
     pub custom_commands: Vec<CustomCommand>,
@@ -19,6 +20,7 @@ impl Default for Config {
         Self {
             version: CONFIG_VERSION,
             menu_style: MenuStyle::default(),
+            group_name: None,
             tool_paths: ToolPaths::default(),
             action_visibility: ActionVisibility::default(),
             custom_commands: Vec::new(),

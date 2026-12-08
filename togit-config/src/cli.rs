@@ -151,6 +151,7 @@ fn get_nested_value(config: &Config, key: &str) -> Result<String> {
     }
     Ok(match current {
         serde_json::Value::String(s) => s.clone(),
+        serde_json::Value::Null => "null".to_string(),
         _ => current.to_string(),
     })
 }
@@ -164,6 +165,13 @@ fn set_nested_value(config: &mut Config, key: &str, value: &str) -> Result<()> {
                 "categorized" => crate::config::MenuStyle::Categorized,
                 _ => return Err(anyhow::anyhow!("Invalid menu style: {}", value)),
             };
+        }
+        ["groupName"] => {
+            if value.is_empty() || value.to_lowercase() == "null" {
+                config.group_name = None;
+            } else {
+                config.group_name = Some(value.to_string());
+            }
         }
         ["toolPaths", tool] => {
             match *tool {

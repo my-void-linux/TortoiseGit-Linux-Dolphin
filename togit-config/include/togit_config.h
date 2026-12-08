@@ -44,6 +44,12 @@ void togit_config_free(struct ConfigHandle *handle);
 int togit_config_get_menu_style(struct ConfigHandle *handle);
 
 /**
+ * Get group name (returns C string, caller must free with togit_config_free_string)
+ * Returns NULL if no group name is set
+ */
+char *togit_config_get_group_name(struct ConfigHandle *handle);
+
+/**
  * Get tool path (returns C string, caller must free with togit_config_free_string)
  * tool: 0=diff, 1=log, 2=revisiongraph, 3=tortoisegit, 4=git, 5=gitgui, 6=gitk
  */

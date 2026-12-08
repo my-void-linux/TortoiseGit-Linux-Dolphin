@@ -76,6 +76,20 @@ pub extern "C" fn togit_config_get_menu_style(handle: *mut ConfigHandle) -> c_in
     }
 }
 
+/// Get group name (returns C string, caller must free with togit_config_free_string)
+/// Returns NULL if no group name is set
+#[no_mangle]
+pub extern "C" fn togit_config_get_group_name(handle: *mut ConfigHandle) -> *mut c_char {
+    if handle.is_null() {
+        return ptr::null_mut();
+    }
+    let handle = unsafe { &*handle };
+    match &handle.config.group_name {
+        Some(name) if !name.is_empty() => to_c_string(name.clone()),
+        _ => ptr::null_mut(),
+    }
+}
+
 /// Get tool path (returns C string, caller must free with togit_config_free_string)
 /// tool: 0=diff, 1=log, 2=revisiongraph, 3=tortoisegit, 4=git, 5=gitgui, 6=gitk
 #[no_mangle]
