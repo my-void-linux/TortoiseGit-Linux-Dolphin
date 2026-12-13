@@ -477,10 +477,15 @@ void GitDolphinPlugin::onActionTriggered(const QString& cmd, const QString& path
             return;
         }
         
-        // Substitute placeholders
+        // Substitute placeholders, shell-quoted: toolPath contains spaces
+        // ("Program Files") and winPath contains backslashes, both of which
+        // an unquoted `sh -c` command would split/mangle.
+        auto shellQuote = [](const QString& s) {
+            return QStringLiteral("'") + QString(s).replace("'", QStringLiteral("'\\''")) + QStringLiteral("'");
+        };
         QString finalCmd = actionCmd;
-        finalCmd.replace("{toolPath}", toolPath);
-        finalCmd.replace("{path}", winPath);
+        finalCmd.replace("{toolPath}", shellQuote(toolPath));
+        finalCmd.replace("{path}", shellQuote(winPath));
         
         qDebug() << "togit.ai executing command template:" << finalCmd;
 
@@ -492,8 +497,11 @@ void GitDolphinPlugin::onActionTriggered(const QString& cmd, const QString& path
         auto* output = new QString();
         connect(proc, &QProcess::readyRead, proc, [proc, output]() {
             *output += QString::fromUtf8(proc->readAll());
+            *output += QString::fromUtf8(proc->readAllStandardError());
         });
         connect(proc, &QProcess::finished, this, [this, proc, output, cmd, finalCmd](int exitCode, QProcess::ExitStatus status) {
+            *output += QString::fromUtf8(proc->readAll());
+            *output += QString::fromUtf8(proc->readAllStandardError());
             if (status != QProcess::NormalExit || exitCode != 0) {
                 QString err = output->trimmed();
                 if (err.size() > 1500) err = err.right(1500);
