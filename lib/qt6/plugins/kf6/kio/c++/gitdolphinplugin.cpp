@@ -228,7 +228,8 @@ void GitDolphinPlugin::addRepositoryActions(QMenu* menu, QWidget* parentWidget) 
     menu->addSeparator();
     addAction(menu, "Fetch", "fetch", "mail-receive", parentWidget);
     addAction(menu, "Status", "status", "view-refresh", parentWidget);
-    addAction(menu, "Log", "log", "preferences-system-log", parentWidget);
+    addAction(menu, "Log (gitk)", "log", "preferences-system-log", parentWidget);
+    addAction(menu, "Log (tortoise)", "tortoiselog", "preferences-log", parentWidget);
     addAction(menu, "Commit", "commit", "document-save", parentWidget);
     addAction(menu, "Pull", "pull", "go-down", parentWidget);
     addAction(menu, "Push", "push", "go-up", parentWidget);
@@ -331,7 +332,8 @@ QList<QAction*> GitDolphinPlugin::actions(const KFileItemListProperties& fileIte
                         static const struct { const char* id; const char* name; const char* icon; } actionMap[] = {
                             {"init", "Init Here", "clone-3"}, {"clone", "Clone", "clone-3"},
                             {"open", "Open Repo", "folder-open"}, {"fetch", "Fetch", "mail-receive"},
-                            {"status", "Status", "view-refresh"}, {"log", "Log", "preferences-system-log"},
+                            {"status", "Status", "view-refresh"}, {"log", "Log (gitk)", "preferences-system-log"},
+                            {"tortoiselog", "Log (tortoise)", "preferences-log"},
                             {"commit", "Commit", "document-save"}, {"pull", "Pull", "go-down"},
                             {"push", "Push", "go-up"}, {"diff", "Diff", "text-x-generic"},
                             {"repostatus", "Diff", "view-refresh"}, {"rebase", "Rebase", "edit-redo"},
@@ -398,7 +400,8 @@ QList<QAction*> GitDolphinPlugin::actions(const KFileItemListProperties& fileIte
             }
             addAction(targetMenu, "Fetch", "fetch", "mail-receive", parentWidget);
             addAction(targetMenu, "Status", "status", "view-refresh", parentWidget);
-            addAction(targetMenu, "Log", "log", "preferences-system-log", parentWidget);
+            addAction(targetMenu, "Log (gitk)", "log", "preferences-system-log", parentWidget);
+            addAction(targetMenu, "Log (tortoise)", "tortoiselog", "preferences-log", parentWidget);
             addAction(targetMenu, "Commit", "commit", "document-save", parentWidget);
             addAction(targetMenu, "Pull", "pull", "go-down", parentWidget);
             addAction(targetMenu, "Push", "push", "go-up", parentWidget);
@@ -457,7 +460,7 @@ void GitDolphinPlugin::onActionTriggered(const QString& cmd, const QString& path
     if (!actionCmd.isEmpty()) {
         // Get tool path for {toolPath} placeholder
         QString toolPath;
-        if (cmd == "revisiongraph") {
+        if (cmd == "revisiongraph" || cmd == "tortoiselog") {
             const char* tp = getToolPath(2); // 2 = revisiongraph
             if (tp) {
                 toolPath = QString::fromUtf8(tp);

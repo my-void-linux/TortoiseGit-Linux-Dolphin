@@ -190,7 +190,7 @@ fn default_menus() -> HashMap<String, Vec<String>> {
     let mut m = HashMap::new();
     m.insert("Repository".to_string(), vec![
         "open".to_string(), "fetch".to_string(), "status".to_string(),
-        "log".to_string(), "commit".to_string(), "pull".to_string(),
+        "log".to_string(), "tortoiselog".to_string(), "commit".to_string(), "pull".to_string(),
         "push".to_string(), "diff".to_string(), "rebase".to_string(),
         "revisiongraph".to_string(), "config".to_string(),
     ]);
