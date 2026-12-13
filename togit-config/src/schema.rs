@@ -83,6 +83,13 @@ const CONFIG_SCHEMA_STR: &str = r#"{
         "type": "array",
         "items": { "type": "string" }
       }
+    },
+    "actionCommands": {
+      "type": "object",
+      "description": "Command templates for built-in actions. Supports {toolPath} and {path} placeholders.",
+      "additionalProperties": {
+        "type": "string"
+      }
     }
   }
 }"#;

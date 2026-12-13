@@ -54,9 +54,9 @@ private:
     bool isRepoRoot(const QString& path) const;
 
     // Menu building helpers
-    QAction* createAction(const char* name, const char* cmd, const char* icon, QWidget* parentWidget);
+    QAction* createAction(const char* name, const QString& cmd, const char* icon, QWidget* parentWidget);
     QMenu* createSubMenu(const char* name, const char* icon, QWidget* parentWidget);
-    void addAction(QMenu* menu, const char* name, const char* cmd, const char* icon, QWidget* parentWidget);
+    void addAction(QMenu* menu, const char* name, const QString& cmd, const char* icon, QWidget* parentWidget);
 
     // Menu section builders
     void addRepositoryActions(QMenu* menu, QWidget* parentWidget);
@@ -69,6 +69,9 @@ private:
     bool isActionVisible(const char* actionName) const;
     const char* getToolPath(int tool) const;
     int getMenuStyle() const;
+    QString getActionCommand(const char* actionId) const;
+    QString convertPathToWindows(const QString& path) const;
+    void showError(const QString& message) const;
 };
 
 GitDolphinPlugin::GitDolphinPlugin(QObject* parent, const QList<QVariant>& args)
@@ -143,6 +146,45 @@ int GitDolphinPlugin::getMenuStyle() const {
     return m_menuStyle;
 }
 
+QString GitDolphinPlugin::getActionCommand(const char* actionId) const {
+#ifdef TOGIT_CONFIG_AVAILABLE
+    if (m_configHandle) {
+        char* cmd = togit_config_get_action_command(m_configHandle, actionId);
+        if (cmd) {
+            QString result = QString::fromUtf8(cmd);
+            togit_config_free_string(cmd);
+            return result;
+        }
+    }
+#endif
+    return QString();
+}
+
+QString GitDolphinPlugin::convertPathToWindows(const QString& path) const {
+    QProcess winepath;
+    winepath.start("winepath", QStringList() << "-w" << path);
+    if (winepath.waitForFinished(5000)) {
+        QString result = QString::fromUtf8(winepath.readAllStandardOutput()).trimmed();
+        if (!result.isEmpty()) {
+            return result;
+        }
+    }
+    return QString();
+}
+
+void GitDolphinPlugin::showError(const QString& message) const {
+    const QString logPath = QDir::homePath() + "/.config/togit.ai/logs/error.log";
+    QDir().mkpath(QFileInfo(logPath).absolutePath());
+    QFile logFile(logPath);
+    if (logFile.open(QIODevice::Append | QIODevice::Text)) {
+        QTextStream out(&logFile);
+        out << QDateTime::currentDateTime().toString(Qt::ISODate) << " ERROR: " << message << "\n";
+        logFile.close();
+    }
+    qWarning() << "togit.ai ERROR:" << message << "(logged to" << logPath << ")";
+    QProcess::startDetached("notify-send", QStringList() << "-u" << "critical" << "togit.ai Error" << message);
+}
+
 bool GitDolphinPlugin::isInGitRepo(const QString& path) const {
     QDir dir(path);
     while (!dir.path().isEmpty() && dir.path() != "/") {
@@ -159,7 +201,7 @@ bool GitDolphinPlugin::isRepoRoot(const QString& path) const {
     return dir.exists(".git");
 }
 
-QAction* GitDolphinPlugin::createAction(const char* name, const char* cmd, const char* icon, QWidget* parentWidget) {
+QAction* GitDolphinPlugin::createAction(const char* name, const QString& cmd, const char* icon, QWidget* parentWidget) {
     QAction* a = new QAction(QIcon::fromTheme(icon), i18n(name), parentWidget);
     connect(a, &QAction::triggered, this, [this, cmd]() { onActionTriggered(cmd, m_path); });
     return a;
@@ -171,7 +213,7 @@ QMenu* GitDolphinPlugin::createSubMenu(const char* name, const char* icon, QWidg
     return menu;
 }
 
-void GitDolphinPlugin::addAction(QMenu* menu, const char* name, const char* cmd, const char* icon, QWidget* parentWidget) {
+void GitDolphinPlugin::addAction(QMenu* menu, const char* name, const QString& cmd, const char* icon, QWidget* parentWidget) {
     if (!isActionVisible(name)) {
         return;
     }
@@ -319,7 +361,7 @@ QList<QAction*> GitDolphinPlugin::actions(const KFileItemListProperties& fileIte
                             // use repostatus instead for directories - skip diff, handled by repostatus
                         }
 
-                        addAction(subMenu, displayName, aid.toUtf8().constData(), icon, parentWidget);
+                        addAction(subMenu, displayName, aid, icon, parentWidget);
                     }
                     targetMenu->addMenu(subMenu);
                 }
@@ -409,21 +451,97 @@ QList<QAction*> GitDolphinPlugin::actions(const KFileItemListProperties& fileIte
 }
 
 void GitDolphinPlugin::onActionTriggered(const QString& cmd, const QString& path) {
+    // Check if this action has a configured command template
+    QString actionCmd = getActionCommand(cmd.toUtf8().constData());
+    
+    if (!actionCmd.isEmpty()) {
+        // Get tool path for {toolPath} placeholder
+        QString toolPath;
+        if (cmd == "revisiongraph") {
+            const char* tp = getToolPath(2); // 2 = revisiongraph
+            if (tp) {
+                toolPath = QString::fromUtf8(tp);
+            }
+        }
+        
+        // Validate tool path
+        if (toolPath.isEmpty()) {
+            showError(QString("%1: toolPaths.%1 not configured").arg(cmd));
+            return;
+        }
+        
+        // Convert path to Windows path
+        QString winPath = convertPathToWindows(path);
+        if (winPath.isEmpty()) {
+            showError(QString("%1: failed to convert path for Wine").arg(cmd));
+            return;
+        }
+        
+        // Substitute placeholders
+        QString finalCmd = actionCmd;
+        finalCmd.replace("{toolPath}", toolPath);
+        finalCmd.replace("{path}", winPath);
+        
+        qDebug() << "togit.ai executing command template:" << finalCmd;
+
+        // Run captured (not detached) so a failing command cannot fail silently:
+        // non-zero exit / start failure -> showError() notifies the user and logs
+        // to ~/.config/togit.ai/logs/error.log
+        auto* proc = new QProcess(this);
+        proc->setWorkingDirectory(path);
+        auto* output = new QString();
+        connect(proc, &QProcess::readyRead, proc, [proc, output]() {
+            *output += QString::fromUtf8(proc->readAll());
+        });
+        connect(proc, &QProcess::finished, this, [this, proc, output, cmd, finalCmd](int exitCode, QProcess::ExitStatus status) {
+            if (status != QProcess::NormalExit || exitCode != 0) {
+                QString err = output->trimmed();
+                if (err.size() > 1500) err = err.right(1500);
+                showError(QString("%1 failed (exit %2): %3\n%4")
+                              .arg(cmd).arg(exitCode).arg(finalCmd, err.isEmpty() ? QStringLiteral("(no output)") : err));
+            }
+            delete output;
+            proc->deleteLater();
+        });
+        connect(proc, &QProcess::errorOccurred, this, [this, proc, output, cmd, finalCmd](QProcess::ProcessError error) {
+            if (error == QProcess::FailedToStart) {
+                showError(QString("%1 failed to start: %2\ncommand: %3").arg(cmd, proc->errorString(), finalCmd));
+                delete output;
+                proc->deleteLater();
+            }
+        });
+        proc->start("sh", QStringList() << "-c" << finalCmd);
+        bool started = proc->waitForStarted(5000);
+        qDebug() << "togit.ai started:" << started << "cmd:" << finalCmd << "workDir:" << path;
+        
+        // Log to file
+        QString logPath = QDir::homePath() + "/.local/share/togit.ai/plugin.log";
+        QDir().mkpath(QFileInfo(logPath).absolutePath());
+        QFile logFile(logPath);
+        if (logFile.open(QIODevice::Append | QIODevice::Text)) {
+            QTextStream out(&logFile);
+            out << QDateTime::currentDateTime().toString(Qt::ISODate) 
+                << " plugin: cmd=" << cmd << " path=" << path 
+                << " template=" << actionCmd
+                << " finalCmd=" << finalCmd
+                << " workDir=" << path << " started=" << started << "\n";
+            logFile.close();
+        }
+        return;
+    }
+    
+    // Fallback: call togit.ai wrapper (for other actions)
     QStringList args = cmd.split(' ', Qt::SkipEmptyParts);
-    // Pass the actual file path as second argument (command first, then path)
     args.append(path);
-    // Allow override via env var, fallback to executable name (uses PATH)
     QString togitCmd = qEnvironmentVariable("TOGIT_CMD", "togit.ai");
     qDebug() << "togit.ai onActionTriggered:" << cmd << "path:" << path << "togitCmd:" << togitCmd;
     
-    // Use directory as working dir (QProcess needs a dir, not file)
     QFileInfo fi(path);
     QString workDir = fi.isFile() ? fi.absolutePath() : path;
     
     bool started = QProcess::startDetached(togitCmd, args, workDir);
     qDebug() << "togit.ai started:" << started << "cmd:" << togitCmd << "args:" << args << "workDir:" << workDir;
     
-    // Log to file for debugging from Dolphin
     QString logPath = QDir::homePath() + "/.local/share/togit.ai/plugin.log";
     QDir().mkpath(QFileInfo(logPath).absolutePath());
     QFile logFile(logPath);

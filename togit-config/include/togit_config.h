@@ -136,6 +136,13 @@ int togit_config_get_menu_group_action_count(struct ConfigHandle *handle, const 
  */
 char *togit_config_get_menu_group_action(struct ConfigHandle *handle, const char *group, int index);
 
+/**
+ * Get action command template (caller must free with togit_config_free_string)
+ * action_id: C string with action ID (e.g., "revisiongraph")
+ * Returns C string with command template, or NULL if not configured
+ */
+char *togit_config_get_action_command(struct ConfigHandle *handle, const char *action_id);
+
 #ifdef __cplusplus
 } // extern "C"
 #endif // __cplusplus

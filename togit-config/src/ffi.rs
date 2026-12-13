@@ -371,3 +371,24 @@ pub extern "C" fn togit_config_get_menu_group_action(handle: *mut ConfigHandle, 
         _ => ptr::null_mut(),
     }
 }
+
+/// Get action command template (caller must free with togit_config_free_string)
+/// action_id: C string with action ID (e.g., "revisiongraph")
+/// Returns C string with command template, or NULL if not configured
+#[no_mangle]
+pub extern "C" fn togit_config_get_action_command(handle: *mut ConfigHandle, action_id: *const c_char) -> *mut c_char {
+    if handle.is_null() || action_id.is_null() {
+        return ptr::null_mut();
+    }
+    let handle = unsafe { &*handle };
+    let action_id_str = unsafe {
+        match CStr::from_ptr(action_id).to_str() {
+            Ok(s) => s,
+            Err(_) => return ptr::null_mut(),
+        }
+    };
+    match handle.config.get_action_command(action_id_str) {
+        Some(cmd) if !cmd.is_empty() => to_c_string(cmd.to_string()),
+        _ => ptr::null_mut(),
+    }
+}

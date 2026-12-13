@@ -8,6 +8,7 @@ set -euo pipefail
 # Config file paths
 CONFIG_DIR="${HOME}/.config/togit.ai"
 CONFIG_FILE="${CONFIG_DIR}/config.json"
+export PATH="$HOME/.local/bin:$PATH"
 TOGIT_CONFIG_CLI="togit-config"
 
 usage() {
@@ -108,7 +109,9 @@ log_action() {
 }
 
 show_error() {
-    kdialog --error "$1" 2>/dev/null || zenity --error --text="$1" 2>/dev/null || echo "Error: $1" >&2
+    notify-send -u critical "togit.ai Error" "$1" 2>/dev/null
+    kdialog --error "$1" 2>/dev/null || zenity --error --text="$1" 2>/dev/null || true
+    echo "Error: $1" >&2
 }
 
 show_info() {
@@ -371,13 +374,10 @@ case "$CMD" in
 
     revisiongraph)
         log_action "revisiongraph"
-        # Try tortoiseGitCmd first
-        if run_tortoisegit revisiongraph "$REPO_PATH"; then
-            exit 0
-        fi
-        # Fallback to gitk
-        log_action "revisiongraph: gitk --all"
-        run_gitk
+        # Call wine directly, bypassing tortoiseGitCmd middleman
+        REPO_WIN="$(winepath -w "$REPO_PATH" 2>/dev/null)"
+        TG_PATH="$(get_tool_path "revisiongraph")"
+        wine "$TG_PATH" -command revisiongraph -path "$REPO_WIN" &
         ;;
 
     about)

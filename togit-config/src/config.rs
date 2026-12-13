@@ -15,6 +15,8 @@ pub struct Config {
     pub custom_commands: Vec<CustomCommand>,
     #[serde(default = "default_menus")]
     pub menus: HashMap<String, Vec<String>>,
+    #[serde(default, skip_serializing_if = "HashMap::is_empty")]
+    pub action_commands: HashMap<String, String>,
 }
 
 impl Default for Config {
@@ -27,6 +29,7 @@ impl Default for Config {
             action_visibility: ActionVisibility::default(),
             custom_commands: Vec::new(),
             menus: default_menus(),
+            action_commands: HashMap::new(),
         }
     }
 }
@@ -274,6 +277,10 @@ impl Config {
             .iter()
             .filter(|cmd| cmd.context == context || cmd.context == CommandContext::Always)
             .collect()
+    }
+
+    pub fn get_action_command(&self, action_id: &str) -> Option<&str> {
+        self.action_commands.get(action_id).map(|s| s.as_str())
     }
 }
 

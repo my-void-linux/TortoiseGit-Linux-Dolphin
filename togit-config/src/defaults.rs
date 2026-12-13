@@ -1,9 +1,17 @@
 use crate::config::Config;
+use std::collections::HashMap;
 use std::path::PathBuf;
 
 /// Generate default configuration
 pub fn generate_default_config() -> Config {
-    Config::default()
+    let mut config = Config::default();
+    let mut action_commands = HashMap::new();
+    action_commands.insert(
+        "revisiongraph".to_string(),
+        "wine {toolPath} -command revisiongraph -path {path}".to_string(),
+    );
+    config.action_commands = action_commands;
+    config
 }
 
 /// Get default config directory path

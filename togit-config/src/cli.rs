@@ -272,6 +272,9 @@ fn set_nested_value(config: &mut Config, key: &str, value: &str) -> Result<()> {
                 _ => return Err(anyhow::anyhow!("Unknown action: {}", action)),
             }
         }
+        ["actionCommands", action] => {
+            config.action_commands.insert(action.to_string(), value.to_string());
+        }
         _ => return Err(anyhow::anyhow!("Unknown key: {}", key)),
     }
     Ok(())
