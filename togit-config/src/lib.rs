@@ -54,10 +54,15 @@ mod tests {
     #[test]
     fn test_tool_paths() {
         let config = Config::default();
-        assert_eq!(config.get_tool_path(crate::config::Tool::Git), Some("git"));
-        assert_eq!(config.get_tool_path(crate::config::Tool::GitGui), Some("git-gui"));
-        assert_eq!(config.get_tool_path(crate::config::Tool::Gitk), Some("gitk"));
-        assert_eq!(config.get_tool_path(crate::config::Tool::Diff), None);
+        assert_eq!(config.get_tool_path_by_name("git"), Some("git"));
+        assert_eq!(config.get_tool_path_by_name("gitGui"), Some("git-gui"));
+        assert_eq!(config.get_tool_path_by_name("gitk"), Some("gitk"));
+        assert_eq!(config.get_tool_path_by_name("diff"), None);
+        let mut config = config;
+        config.tool_paths.set("mytool", "/opt/mytool");
+        assert_eq!(config.get_tool_path_by_name("mytool"), Some("/opt/mytool"));
+        assert!(config.tool_paths.remove("mytool"));
+        assert_eq!(config.get_tool_path_by_name("mytool"), None);
     }
 
     #[test]

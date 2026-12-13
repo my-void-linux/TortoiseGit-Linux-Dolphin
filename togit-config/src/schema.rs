@@ -17,7 +17,8 @@ const CONFIG_SCHEMA_STR: &str = r#"{
     "groupName": { "type": ["string", "null"], "default": null, "description": "Name of submenu group for all actions (except 'about'). If null, actions are at top level." },
     "toolPaths": {
       "type": "object",
-      "additionalProperties": false,
+      "description": "Open registry of tool names to executable paths. Any string key is allowed; consumers look tools up by name. Known keys: diff (BeyondCompare), log (gitk), revisiongraph (TortoiseGitProc.exe), tortoisegit (tortoiseGitCmd script), git, gitGui, gitk.",
+      "additionalProperties": { "type": ["string", "null"] },
       "properties": {
         "diff": { "type": ["string", "null"], "description": "Path to BeyondCompare (bcompare)" },
         "log": { "type": ["string", "null"], "description": "Path to gitk" },
@@ -86,7 +87,7 @@ const CONFIG_SCHEMA_STR: &str = r#"{
     },
     "actionCommands": {
       "type": "object",
-      "description": "Command templates for built-in actions. Supports {toolPath} and {path} placeholders.",
+      "description": "Command templates for built-in actions. Supports {tool:<key>} (path of toolPaths.<key>, shell-quoted) and {path} (target path, shell-quoted) placeholders.",
       "additionalProperties": {
         "type": "string"
       }

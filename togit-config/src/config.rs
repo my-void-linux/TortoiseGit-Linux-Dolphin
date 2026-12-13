@@ -47,49 +47,56 @@ impl Default for MenuStyle {
     }
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
-#[serde(rename_all = "camelCase")]
-pub struct ToolPaths {
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub diff: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub log: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub revisiongraph: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub tortoisegit: Option<String>,
-    #[serde(default = "default_git")]
-    pub git: String,
-    #[serde(default = "default_git_gui")]
-    pub git_gui: String,
-    #[serde(default = "default_gitk")]
-    pub gitk: String,
+fn de_string_map<'de, D>(deserializer: D) -> Result<HashMap<String, String>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    let m = HashMap::<String, Option<String>>::deserialize(deserializer)?;
+    Ok(m.into_iter()
+        .filter_map(|(k, v)| v.map(|s| (k, s)))
+        .collect())
 }
 
-impl Default for ToolPaths {
-    fn default() -> Self {
-        Self {
-            diff: None,
-            log: None,
-            revisiongraph: None,
-            tortoisegit: None,
-            git: default_git(),
-            git_gui: default_git_gui(),
-            gitk: default_gitk(),
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(transparent)]
+pub struct ToolPaths {
+    #[serde(flatten, deserialize_with = "de_string_map")]
+    pub map: HashMap<String, String>,
+}
+
+impl ToolPaths {
+    pub fn get(&self, key: &str) -> Option<&str> {
+        self.map.get(key).map(|s| s.as_str()).filter(|s| !s.is_empty())
+    }
+
+    pub fn set(&mut self, key: &str, value: &str) {
+        self.map.insert(key.to_string(), value.to_string());
+    }
+
+    pub fn remove(&mut self, key: &str) -> bool {
+        self.map.remove(key).is_some()
+    }
+
+    pub fn ensure_defaults(&mut self) {
+        for (k, v) in [("git", "git"), ("gitGui", "git-gui"), ("gitk", "gitk")] {
+            self.map.entry(k.to_string()).or_insert_with(|| v.to_string());
         }
     }
 }
 
-fn default_git() -> String {
-    "git".to_string()
+impl Default for ToolPaths {
+    fn default() -> Self {
+        let mut paths = Self { map: HashMap::new() };
+        paths.ensure_defaults();
+        paths
+    }
 }
 
-fn default_git_gui() -> String {
-    "git-gui".to_string()
-}
-
-fn default_gitk() -> String {
-    "gitk".to_string()
+impl std::ops::Deref for ToolPaths {
+    type Target = HashMap<String, String>;
+    fn deref(&self) -> &Self::Target {
+        &self.map
+    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -202,7 +209,7 @@ fn default_menus() -> HashMap<String, Vec<String>> {
         "branch".to_string(), "merge".to_string(), "cherrypick".to_string(),
     ]);
     m.insert("Settings".to_string(), vec![
-        "gitignore".to_string(), "remove".to_string(), "settings".to_string(), "about".to_string(),
+        "gitignore".to_string(), "remove".to_string(), "settings".to_string(),
     ]);
     m
 }
@@ -229,16 +236,8 @@ pub enum CommandContext {
 }
 
 impl Config {
-    pub fn get_tool_path(&self, tool: Tool) -> Option<&str> {
-        match tool {
-            Tool::Diff => self.tool_paths.diff.as_deref(),
-            Tool::Log => self.tool_paths.log.as_deref(),
-            Tool::RevisionGraph => self.tool_paths.revisiongraph.as_deref(),
-            Tool::TortoiseGit => self.tool_paths.tortoisegit.as_deref(),
-            Tool::Git => Some(&self.tool_paths.git),
-            Tool::GitGui => Some(&self.tool_paths.git_gui),
-            Tool::Gitk => Some(&self.tool_paths.gitk),
-        }
+    pub fn get_tool_path_by_name(&self, key: &str) -> Option<&str> {
+        self.tool_paths.get(key)
     }
 
     pub fn is_action_visible(&self, action: Action) -> bool {
@@ -282,17 +281,6 @@ impl Config {
     pub fn get_action_command(&self, action_id: &str) -> Option<&str> {
         self.action_commands.get(action_id).map(|s| s.as_str())
     }
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Tool {
-    Diff,
-    Log,
-    RevisionGraph,
-    TortoiseGit,
-    Git,
-    GitGui,
-    Gitk,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

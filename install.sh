@@ -120,12 +120,6 @@ if [[ ! -f "$CONFIG_DIR/config.json" ]]; then
     print_info "Creating default config.json..."
     "$BIN_DIR/togit-config" init --force
 fi
-# Copy old .path files as fallback if they exist
-for config in diff.path log.path revisiongraph.path tortoisegit.path menu.style; do
-    if [[ -f "$SCRIPT_DIR/$config" ]]; then
-        $USE_SUDO cp "$SCRIPT_DIR/$config" "$CONFIG_DIR/"
-    fi
-done
 print_success "Config files installed to $CONFIG_DIR"
 
 # Refresh plugin cache

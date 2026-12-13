@@ -1,8 +1,17 @@
-use crate::config::{Action, Config, Tool};
+use crate::config::{Action, Config};
 use crate::migration::{load_config, save_config, validate_config, get_schema_string, get_config_dir};
+use std::cell::RefCell;
 use std::ffi::{CStr, CString};
 use std::os::raw::{c_char, c_int};
 use std::ptr;
+
+thread_local! {
+    static LAST_ERROR: RefCell<String> = RefCell::new(String::new());
+}
+
+fn set_last_error(msg: String) {
+    LAST_ERROR.with(|e| *e.borrow_mut() = msg);
+}
 
 /// Opaque handle for Config
 pub struct ConfigHandle {
@@ -30,12 +39,29 @@ pub unsafe extern "C" fn togit_config_free_string(s: *mut c_char) {
 #[no_mangle]
 pub extern "C" fn togit_config_load() -> *mut ConfigHandle {
     match load_config() {
-        Ok(config) => Box::into_raw(Box::new(ConfigHandle { config })),
+        Ok(config) => {
+            set_last_error(String::new());
+            Box::into_raw(Box::new(ConfigHandle { config }))
+        }
         Err(e) => {
+            set_last_error(format!("{:?}", e));
             eprintln!("togit_config_load error: {}", e);
             ptr::null_mut()
         }
     }
+}
+
+/// Last load error message (caller must free with togit_config_free_string); NULL if none
+#[no_mangle]
+pub extern "C" fn togit_config_last_error() -> *mut c_char {
+    LAST_ERROR.with(|e| {
+        let msg = e.borrow();
+        if msg.is_empty() {
+            ptr::null_mut()
+        } else {
+            to_c_string(msg.clone())
+        }
+    })
 }
 
 /// Load configuration from specific path
@@ -90,27 +116,22 @@ pub extern "C" fn togit_config_get_group_name(handle: *mut ConfigHandle) -> *mut
     }
 }
 
-/// Get tool path (returns C string, caller must free with togit_config_free_string)
-/// tool: 0=diff, 1=log, 2=revisiongraph, 3=tortoisegit, 4=git, 5=gitgui, 6=gitk
+/// Get tool path by registry key name (returns C string, caller must free with togit_config_free_string)
+/// key: tool name as in config.json toolPaths.<key> (e.g. "revisiongraph", "diff", "mytool")
+/// Returns NULL if the key is absent or empty in toolPaths
 #[no_mangle]
-pub extern "C" fn togit_config_get_tool_path(handle: *mut ConfigHandle, tool: c_int) -> *mut c_char {
-    if handle.is_null() {
+pub extern "C" fn togit_config_get_tool_path_by_name(handle: *mut ConfigHandle, key: *const c_char) -> *mut c_char {
+    if handle.is_null() || key.is_null() {
         return ptr::null_mut();
     }
     let handle = unsafe { &*handle };
-
-    let tool_enum = match tool {
-        0 => Tool::Diff,
-        1 => Tool::Log,
-        2 => Tool::RevisionGraph,
-        3 => Tool::TortoiseGit,
-        4 => Tool::Git,
-        5 => Tool::GitGui,
-        6 => Tool::Gitk,
-        _ => return ptr::null_mut(),
+    let key_str = unsafe {
+        match CStr::from_ptr(key).to_str() {
+            Ok(s) => s,
+            Err(_) => return ptr::null_mut(),
+        }
     };
-
-    match handle.config.get_tool_path(tool_enum) {
+    match handle.config.get_tool_path_by_name(key_str) {
         Some(path) if !path.is_empty() => to_c_string(path.to_string()),
         _ => ptr::null_mut(),
     }

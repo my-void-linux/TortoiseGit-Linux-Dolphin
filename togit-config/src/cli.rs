@@ -40,11 +40,21 @@ enum Commands {
         #[arg(short, long)]
         config: Option<PathBuf>,
     },
-    /// Run migration from old .path files
-    Migrate {
-        /// Path to config directory
+    /// Remove a toolPaths.<key> or actionCommands.<key> entry
+    Remove {
+        /// Key to remove (e.g., toolPaths.diff, actionCommands.revisiongraph)
+        key: String,
+        /// Path to config file
         #[arg(short, long)]
-        config_dir: Option<PathBuf>,
+        config: Option<PathBuf>,
+    },
+    /// Test a toolPaths.<key> entry (exists and is executable / found in PATH)
+    Test {
+        /// Key to test (e.g., toolPaths.diff)
+        key: String,
+        /// Path to config file
+        #[arg(short, long)]
+        config: Option<PathBuf>,
     },
     /// Show current config as JSON
     Show {
@@ -115,16 +125,16 @@ pub fn run_cli() -> Result<()> {
             println!("Set {} = {}", key, value);
             Ok(())
         }
-        Commands::Migrate { config_dir } => {
-            let dir = config_dir.unwrap_or_else(|| {
-                dirs::config_dir()
-                    .map(|p| p.join("togit.ai"))
-                    .unwrap_or_else(|| PathBuf::from("."))
-            });
-            let config = crate::migration::migrate_from_old_config(&dir)?;
-            save_config(&config)?;
-            println!("Migration complete");
+        Commands::Remove { key, config } => {
+            let mut config_obj = load_config_from(config)?;
+            remove_nested_value(&mut config_obj, &key)?;
+            save_config(&config_obj)?;
+            println!("Removed {}", key);
             Ok(())
+        }
+        Commands::Test { key, config } => {
+            let config_obj = load_config_from(config)?;
+            test_tool_path(&config_obj, &key)
         }
         Commands::Show { config } => {
             let config = load_config_from(config)?;
@@ -191,7 +201,9 @@ fn load_config_from(path: Option<PathBuf>) -> Result<Config> {
         let mut json: serde_json::Value = serde_json::from_str(&content)?;
         crate::migration::migrate_config_version(&mut json)?;
         validate_config(&json)?;
-        Ok(serde_json::from_value(json)?)
+        let mut config: Config = serde_json::from_value(json)?;
+        config.tool_paths.ensure_defaults();
+        Ok(config)
     } else {
         load_config()
     }
@@ -229,16 +241,7 @@ fn set_nested_value(config: &mut Config, key: &str, value: &str) -> Result<()> {
             }
         }
         ["toolPaths", tool] => {
-            match *tool {
-                "diff" => config.tool_paths.diff = Some(value.to_string()),
-                "log" => config.tool_paths.log = Some(value.to_string()),
-                "revisiongraph" => config.tool_paths.revisiongraph = Some(value.to_string()),
-                "tortoisegit" => config.tool_paths.tortoisegit = Some(value.to_string()),
-                "git" => config.tool_paths.git = value.to_string(),
-                "gitGui" => config.tool_paths.git_gui = value.to_string(),
-                "gitk" => config.tool_paths.gitk = value.to_string(),
-                _ => return Err(anyhow::anyhow!("Unknown tool path: {}", tool)),
-            }
+            config.tool_paths.set(tool, value);
         }
         ["actionVisibility", action] => {
             let visibility = value.parse::<bool>()?;
@@ -278,4 +281,63 @@ fn set_nested_value(config: &mut Config, key: &str, value: &str) -> Result<()> {
         _ => return Err(anyhow::anyhow!("Unknown key: {}", key)),
     }
     Ok(())
+}
+
+fn remove_nested_value(config: &mut Config, key: &str) -> Result<()> {
+    let parts: Vec<&str> = key.split('.').collect();
+    match parts.as_slice() {
+        ["toolPaths", tool] => {
+            if config.tool_paths.remove(tool) {
+                Ok(())
+            } else {
+                Err(anyhow::anyhow!("Key not found: {}", key))
+            }
+        }
+        ["actionCommands", action] => {
+            if config.action_commands.remove(*action).is_some() {
+                Ok(())
+            } else {
+                Err(anyhow::anyhow!("Key not found: {}", key))
+            }
+        }
+        _ => Err(anyhow::anyhow!("Unknown key: {}", key)),
+    }
+}
+
+fn test_tool_path(config: &Config, key: &str) -> Result<()> {
+    let parts: Vec<&str> = key.split('.').collect();
+    let tool = match parts.as_slice() {
+        ["toolPaths", tool] => *tool,
+        _ => return Err(anyhow::anyhow!("test only supports toolPaths.<key>, got: {}", key)),
+    };
+    let value = config
+        .tool_paths
+        .get(tool)
+        .ok_or_else(|| anyhow::anyhow!("{} not configured in toolPaths", key))?;
+    let path = PathBuf::from(value);
+    let ok = if value.contains('/') {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::metadata(&path)
+            .map(|m| m.is_file() && m.permissions().mode() & 0o111 != 0)
+            .unwrap_or(false)
+    } else {
+        std::env::var_os("PATH")
+            .map(|paths| {
+                std::env::split_paths(&paths).any(|dir| {
+                    let candidate = dir.join(value);
+                    candidate.is_file()
+                })
+            })
+            .unwrap_or(false)
+    };
+    if ok {
+        println!("OK {} = {} (exists and executable/found in PATH)", key, value);
+        Ok(())
+    } else {
+        Err(anyhow::anyhow!(
+            "{} = {} does not exist, is not executable, or is not found in PATH",
+            key,
+            value
+        ))
+    }
 }

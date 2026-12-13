@@ -118,61 +118,49 @@ show_info() {
     kdialog --msgbox "$1" --title "$2" 2>/dev/null || zenity --info --title="$2" --text="$1" 2>/dev/null || echo "$1"
 }
 
-# Load tool path from JSON config (with fallback to old .path files)
+# Load tool path from JSON config only (created on first run by togit-config).
+# No .path-file, env-var, or PATH fallbacks: missing key is a hard error at the caller.
 get_tool_path() {
     local tool="$1"
     local path=""
-
-    # Try togit-config CLI first
-    if command -v "$TOGIT_CONFIG_CLI" >/dev/null 2>&1; then
-        path="$("$TOGIT_CONFIG_CLI" get "toolPaths.$tool" 2>/dev/null || true)"
-    fi
-
-    # Fallback to old .path files
-    if [[ -z "$path" ]]; then
-        local old_file="${CONFIG_DIR}/${tool}.path"
-        if [[ -f "$old_file" ]]; then
-            path="$(cat "$old_file" | head -1 | xargs)"
-        fi
-    fi
-
-    # Fallback to environment variable
-    local env_var="TOGIT_${tool^^}_CONFIG"
-    env_var="${env_var//-/_}"
-    if [[ -z "$path" && -n "${!env_var:-}" ]]; then
-        path="${!env_var}"
-    fi
-
+    path="$("$TOGIT_CONFIG_CLI" get "toolPaths.${tool}" 2>/dev/null)" || path=""
     echo "$path"
 }
 
-run_gitk() {
-    local log_path="$(get_tool_path "log")"
-    if [[ -n "$log_path" && -x "$log_path" ]]; then
-        exec "$log_path" --all
-    elif command -v gitk >/dev/null 2>&1; then
-        exec gitk --all
+# Resolve a configured tool value (absolute/relative path or bare PATH name) to an executable.
+resolve_tool() {
+    local p="$1"
+    [[ -n "$p" ]] || return 0
+    if [[ "$p" == */* ]]; then
+        [[ -x "$p" ]] && echo "$p"
     else
-        show_error "gitk not installed. Install gitk package or configure log.path."
+        command -v "$p" 2>/dev/null
+    fi
+}
+
+run_gitk() {
+    local log_path="$(resolve_tool "$(get_tool_path "log")")"
+    if [[ -n "$log_path" ]]; then
+        exec "$log_path" --all
+    else
+        show_error "toolPaths.log not configured or not executable (config: ~/.config/togit.ai/config.json). Run: togit-config set toolPaths.log /usr/bin/gitk"
         exit 1
     fi
 }
 
 run_git_gui() {
-    local git_gui_path="$(get_tool_path "gitGui")"
-    if [[ -n "$git_gui_path" && -x "$git_gui_path" ]]; then
+    local git_gui_path="$(resolve_tool "$(get_tool_path "gitGui")")"
+    if [[ -n "$git_gui_path" ]]; then
         exec "$git_gui_path" "$@"
-    elif command -v git-gui >/dev/null 2>&1; then
-        exec git gui "$@"
     else
-        show_error "git-gui not installed. Install git-gui package."
+        show_error "toolPaths.gitGui not configured or not executable (config: ~/.config/togit.ai/config.json). Run: togit-config set toolPaths.gitGui git-gui"
         exit 1
     fi
 }
 
 run_tortoisegit() {
-    local tortoisegit_path="$(get_tool_path "tortoisegit")"
-    if [[ -n "$tortoisegit_path" && -x "$tortoisegit_path" ]]; then
+    local tortoisegit_path="$(resolve_tool "$(get_tool_path "tortoisegit")")"
+    if [[ -n "$tortoisegit_path" ]]; then
         log_action "calling tortoiseGitCmd: $tortoisegit_path $*"
         exec "$tortoisegit_path" "$@"
     else
@@ -181,14 +169,7 @@ run_tortoisegit() {
 }
 
 run_bcompare() {
-    local diff_path="$(get_tool_path "diff")"
-    if [[ -n "$diff_path" && -x "$diff_path" ]]; then
-        echo "$diff_path"
-    elif command -v bcompare >/dev/null 2>&1; then
-        echo "bcompare"
-    else
-        echo ""
-    fi
+    resolve_tool "$(get_tool_path "diff")"
 }
 
 case "$CMD" in
@@ -274,7 +255,7 @@ case "$CMD" in
         elif command -v "$GIT" difftool >/dev/null 2>&1; then
             exec "$GIT" difftool "$FILE"
         else
-            show_error "bcompare not installed. Install BeyondCompare or configure diff.path."
+            show_error "toolPaths.diff not configured or not executable (config: ~/.config/togit.ai/config.json). Run: togit-config set toolPaths.diff /path/to/bcompare"
             exit 1
         fi
         ;;

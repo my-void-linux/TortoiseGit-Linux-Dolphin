@@ -1,77 +1,10 @@
 use anyhow::{Context, Result};
 use serde_json::{Value, json};
 use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 use crate::config::{Config, CONFIG_VERSION};
 use crate::schema::CONFIG_SCHEMA;
-
-/// Migrate from old .path files to new JSON config
-pub fn migrate_from_old_config(config_dir: &Path) -> Result<Config> {
-    let mut config = Config::default();
-    let mut migrated = false;
-
-    // Map of old file names to new config fields
-    let mappings = [
-        ("diff.path", "toolPaths.diff"),
-        ("log.path", "toolPaths.log"),
-        ("revisiongraph.path", "toolPaths.revisiongraph"),
-        ("tortoisegit.path", "toolPaths.tortoisegit"),
-        ("menu.style", "menuStyle"),
-    ];
-
-    for (old_file, new_field) in mappings {
-        let old_path = config_dir.join(old_file);
-        if old_path.exists() {
-            let content = fs::read_to_string(&old_path)
-                .with_context(|| format!("Reading {}", old_path.display()))?
-                .trim()
-                .to_string();
-
-            if !content.is_empty() {
-                set_nested_field(&mut config, new_field, &content)?;
-                migrated = true;
-
-                // Backup old file
-                let backup_path = old_path.with_extension("path.bak");
-                fs::rename(&old_path, &backup_path)
-                    .with_context(|| format!("Backing up {} to {}", old_path.display(), backup_path.display()))?;
-                eprintln!("Migrated {} -> {} (backed up to {})", old_file, new_field, backup_path.display());
-            }
-        }
-    }
-
-    if migrated {
-        config.version = CONFIG_VERSION;
-    }
-
-    Ok(config)
-}
-
-/// Set a nested field in the config using dot notation (e.g., "toolPaths.diff")
-fn set_nested_field(config: &mut Config, field_path: &str, value: &str) -> Result<()> {
-    let parts: Vec<&str> = field_path.split('.').collect();
-    match parts.as_slice() {
-        ["toolPaths", tool] => {
-            match *tool {
-                "diff" => config.tool_paths.diff = Some(value.to_string()),
-                "log" => config.tool_paths.log = Some(value.to_string()),
-                "revisiongraph" => config.tool_paths.revisiongraph = Some(value.to_string()),
-                "tortoisegit" => config.tool_paths.tortoisegit = Some(value.to_string()),
-                _ => anyhow::bail!("Unknown tool path: {}", tool),
-            }
-        }
-        ["menuStyle"] => {
-            config.menu_style = match value.to_lowercase().as_str() {
-                "flat" => crate::config::MenuStyle::Flat,
-                "categorized" => crate::config::MenuStyle::Categorized,
-                _ => anyhow::bail!("Invalid menu style: {}", value),
-            };
-        }
-        _ => anyhow::bail!("Unknown field path: {}", field_path),
-    }
-    Ok(())
-}
 
 /// Run schema version migrations on loaded config
 pub fn migrate_config_version(config: &mut Value) -> Result<()> {
@@ -166,13 +99,15 @@ pub fn load_config() -> Result<Config> {
         validate_config(&json)?;
 
         // Deserialize to Config struct
-        let config: Config = serde_json::from_value(json)
+        let mut config: Config = serde_json::from_value(json)
             .with_context(|| "Deserializing config")?;
 
+        config.tool_paths.ensure_defaults();
         Ok(config)
     } else {
-        // First launch - create default config with migration from old files
-        let mut config = migrate_from_old_config(&config_dir)?;
+        // First run (or config.json deleted): create it from defaults, then read from it.
+        // No other config source is consulted.
+        let config = crate::defaults::generate_default_config();
         save_config(&config)?;
         Ok(config)
     }

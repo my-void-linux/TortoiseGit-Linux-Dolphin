@@ -19,6 +19,7 @@
 #include <QTextStream>
 #include <QDateTime>
 #include <QFileInfo>
+#include <QRegularExpression>
 
 #ifdef TOGIT_CONFIG_AVAILABLE
 extern "C" {
@@ -58,16 +59,10 @@ private:
     QMenu* createSubMenu(const char* name, const char* icon, QWidget* parentWidget);
     void addAction(QMenu* menu, const char* name, const QString& cmd, const char* icon, QWidget* parentWidget);
 
-    // Menu section builders
-    void addRepositoryActions(QMenu* menu, QWidget* parentWidget);
-    void addStashActions(QMenu* menu, QWidget* parentWidget);
-    void addBranchActions(QMenu* menu, QWidget* parentWidget);
-    void addSettingsActions(QMenu* menu, QWidget* parentWidget);
-
     // Config-driven menu building
     void loadConfig();
     bool isActionVisible(const char* actionName) const;
-    const char* getToolPath(int tool) const;
+    QString getToolPathByName(const char* key) const;
     int getMenuStyle() const;
     QString getActionCommand(const char* actionId) const;
     QString convertPathToWindows(const QString& path) const;
@@ -100,12 +95,15 @@ void GitDolphinPlugin::loadConfig() {
         }
         qDebug() << "togit.ai: Config loaded, menuStyle=" << (m_menuStyle == 0 ? "flat" : "categorized") << "groupName=" << m_groupName;
     } else {
-        qWarning() << "togit.ai: Failed to load config, using defaults";
-        m_menuStyle = 1; // categorized default
+        // Hard failure, no fallback menu: surface the real load error.
+        char* err = togit_config_last_error();
+        QString errMsg = err ? QString::fromUtf8(err) : QStringLiteral("unknown error");
+        if (err) togit_config_free_string(err);
+        showError(QString("Failed to load config ~/.config/togit.ai/config.json: %1").arg(errMsg));
     }
 #else
-    qWarning() << "togit.ai: togit-config library not available, using defaults";
-    m_menuStyle = 1;
+    qWarning() << "togit.ai: togit-config library not available";
+    showError(QStringLiteral("togit-config library not available (built without TOGIT_CONFIG_AVAILABLE)"));
 #endif
 }
 
@@ -132,14 +130,18 @@ bool GitDolphinPlugin::isActionVisible(const char* actionName) const {
     return true; // Default: visible
 }
 
-const char* GitDolphinPlugin::getToolPath(int tool) const {
+QString GitDolphinPlugin::getToolPathByName(const char* key) const {
 #ifdef TOGIT_CONFIG_AVAILABLE
     if (m_configHandle) {
-        const char* path = togit_config_get_tool_path(m_configHandle, tool);
-        return path;
+        char* path = togit_config_get_tool_path_by_name(m_configHandle, key);
+        if (path) {
+            QString result = QString::fromUtf8(path);
+            togit_config_free_string(path);
+            return result;
+        }
     }
 #endif
-    return nullptr;
+    return QString();
 }
 
 int GitDolphinPlugin::getMenuStyle() const {
@@ -214,54 +216,12 @@ QMenu* GitDolphinPlugin::createSubMenu(const char* name, const char* icon, QWidg
 }
 
 void GitDolphinPlugin::addAction(QMenu* menu, const char* name, const QString& cmd, const char* icon, QWidget* parentWidget) {
-    if (!isActionVisible(name)) {
+    // Visibility is keyed by action ID (cmd), not the display name.
+    if (!isActionVisible(cmd.toUtf8().constData())) {
         return;
     }
     QAction* a = createAction(name, cmd, icon, parentWidget);
     menu->addAction(a);
-}
-
-void GitDolphinPlugin::addRepositoryActions(QMenu* menu, QWidget* parentWidget) {
-    if (m_isDir && isRepoRoot(m_path)) {
-        addAction(menu, "Open Repo", "open", "folder-open", parentWidget);
-    }
-    menu->addSeparator();
-    addAction(menu, "Fetch", "fetch", "mail-receive", parentWidget);
-    addAction(menu, "Status", "status", "view-refresh", parentWidget);
-    addAction(menu, "Log (gitk)", "log", "preferences-system-log", parentWidget);
-    addAction(menu, "Log (tortoise)", "tortoiselog", "preferences-log", parentWidget);
-    addAction(menu, "Commit", "commit", "document-save", parentWidget);
-    addAction(menu, "Pull", "pull", "go-down", parentWidget);
-    addAction(menu, "Push", "push", "go-up", parentWidget);
-    if (!m_isDir) {
-        addAction(menu, "Diff", "diff", "text-x-generic", parentWidget);
-    } else {
-        addAction(menu, "Diff", "repostatus", "view-refresh", parentWidget);
-    }
-    addAction(menu, "Rebase", "rebase", "edit-redo", parentWidget);
-}
-
-void GitDolphinPlugin::addStashActions(QMenu* menu, QWidget* parentWidget) {
-    addAction(menu, "Stash List", "stash list", "view-history", parentWidget);
-    addAction(menu, "Stash Push", "stash push", "list-add", parentWidget);
-    addAction(menu, "Stash Pop", "stash pop", "go-previous", parentWidget);
-    addAction(menu, "Stash Drop", "stash drop", "edit-delete", parentWidget);
-    addAction(menu, "Stash Apply", "stash apply", "edit-paste", parentWidget);
-}
-
-void GitDolphinPlugin::addBranchActions(QMenu* menu, QWidget* parentWidget) {
-    addAction(menu, "Branch/Tag", "branch", "bookmark-new", parentWidget);
-    addAction(menu, "Merge", "merge", "branch", parentWidget);
-    addAction(menu, "Cherry Pick", "cherrypick", "edit-copy", parentWidget);
-}
-
-void GitDolphinPlugin::addSettingsActions(QMenu* menu, QWidget* parentWidget) {
-    addAction(menu, "Settings", "settings", "configure", parentWidget);
-    addAction(menu, "Revision Graph", "revisiongraph", "view-statistics", parentWidget);
-    if (!m_isDir) {
-        addAction(menu, "Delete", "remove", "edit-delete", parentWidget);
-        addAction(menu, "Add to .gitignore", "gitignore", "document-properties", parentWidget);
-    }
 }
 
 QList<QAction*> GitDolphinPlugin::actions(const KFileItemListProperties& fileItemInfos, QWidget* parentWidget) {
@@ -280,6 +240,13 @@ QList<QAction*> GitDolphinPlugin::actions(const KFileItemListProperties& fileIte
     QFileInfo fileInfo(m_path);
     m_isDir = fileInfo.isDir();
     m_hasGit = isInGitRepo(m_path);
+
+#ifdef TOGIT_CONFIG_AVAILABLE
+    // No config -> hard failure already surfaced in loadConfig(); render no menu.
+    if (!m_configHandle) {
+        return actionList;
+    }
+#endif
 
     QMenu* mainMenu = new QMenu(i18n("togit.ai"), parentWidget);
     mainMenu->setIcon(QIcon::fromTheme("FB81_TortoiseGitProc.0"));
@@ -327,6 +294,10 @@ QList<QAction*> GitDolphinPlugin::actions(const KFileItemListProperties& fileIte
 
                         if (!isActionVisible(aid.toUtf8().constData())) continue;
 
+                        // About is always top-level (added after the groups below),
+                        // never inside a config group.
+                        if (aid == "about") continue;
+
                         // Map action ID to display name + icon
                         struct ActionInfo { const char* name; const char* icon; };
                         static const struct { const char* id; const char* name; const char* icon; } actionMap[] = {
@@ -367,25 +338,8 @@ QList<QAction*> GitDolphinPlugin::actions(const KFileItemListProperties& fileIte
                     }
                     targetMenu->addMenu(subMenu);
                 }
-            } else
-#endif
-            {
-                // Fallback: hardcoded groups
-                QMenu* repoMenu = createSubMenu("Repository", "package-x-generic", parentWidget);
-                addRepositoryActions(repoMenu, parentWidget);
-                targetMenu->addMenu(repoMenu);
-                if (m_isDir) {
-                    QMenu* stashMenu = createSubMenu("Stash", "package-x-generic", parentWidget);
-                    addStashActions(stashMenu, parentWidget);
-                    targetMenu->addMenu(stashMenu);
-                    QMenu* branchMenu = createSubMenu("Branch", "bookmark-new", parentWidget);
-                    addBranchActions(branchMenu, parentWidget);
-                    targetMenu->addMenu(branchMenu);
-                }
-                QMenu* settingsMenu = createSubMenu("Settings", "configure", parentWidget);
-                addSettingsActions(settingsMenu, parentWidget);
-                targetMenu->addMenu(settingsMenu);
             }
+#endif
         }
     } else { // flat
         // Flat menu (original style but with all actions)
@@ -433,7 +387,6 @@ QList<QAction*> GitDolphinPlugin::actions(const KFileItemListProperties& fileIte
                 addAction(targetMenu, "Delete", "remove", "edit-delete", parentWidget);
                 addAction(targetMenu, "Add to .gitignore", "gitignore", "document-properties", parentWidget);
             }
-            addAction(mainMenu, "About", "about", "help-about", parentWidget);
         }
     }
 
@@ -441,6 +394,9 @@ QList<QAction*> GitDolphinPlugin::actions(const KFileItemListProperties& fileIte
     if (!m_hasGit && m_isDir && menuStyle == 0) {
         addAction(targetMenu, "Settings", "settings", "configure", parentWidget);
     }
+
+    // About is always top-level, in git and non-git folders alike.
+    addAction(mainMenu, "About", "about", "help-about", parentWidget);
 
     if (!mainMenu->actions().isEmpty()) {
         QAction* menuAction = mainMenu->menuAction();
@@ -458,37 +414,41 @@ void GitDolphinPlugin::onActionTriggered(const QString& cmd, const QString& path
     QString actionCmd = getActionCommand(cmd.toUtf8().constData());
     
     if (!actionCmd.isEmpty()) {
-        // Get tool path for {toolPath} placeholder
-        QString toolPath;
-        if (cmd == "revisiongraph" || cmd == "tortoiselog") {
-            const char* tp = getToolPath(2); // 2 = revisiongraph
-            if (tp) {
-                toolPath = QString::fromUtf8(tp);
-            }
-        }
-        
-        // Validate tool path
-        if (toolPath.isEmpty()) {
-            showError(QString("%1: toolPaths.%1 not configured").arg(cmd));
-            return;
-        }
-        
-        // Convert path to Windows path
-        QString winPath = convertPathToWindows(path);
-        if (winPath.isEmpty()) {
-            showError(QString("%1: failed to convert path for Wine").arg(cmd));
-            return;
-        }
-        
-        // Substitute placeholders, shell-quoted: toolPath contains spaces
+        // Shell-quote substituted values: tool paths contain spaces
         // ("Program Files") and winPath contains backslashes, both of which
         // an unquoted `sh -c` command would split/mangle.
         auto shellQuote = [](const QString& s) {
             return QStringLiteral("'") + QString(s).replace("'", QStringLiteral("'\\''")) + QStringLiteral("'");
         };
+
         QString finalCmd = actionCmd;
-        finalCmd.replace("{toolPath}", shellQuote(toolPath));
-        finalCmd.replace("{path}", shellQuote(winPath));
+
+        // Resolve every {tool:<key>} from the toolPaths registry, by name.
+        QRegularExpression toolRe(QStringLiteral("\\{tool:([^}]+)\\}"));
+        const auto toolMatches = toolRe.globalMatch(actionCmd);
+        QList<QString> toolKeys;
+        for (const auto& m : toolMatches) {
+            toolKeys.append(m.captured(1));
+        }
+        for (const QString& key : toolKeys) {
+            QString toolPath = getToolPathByName(key.toUtf8().constData());
+            if (toolPath.isEmpty()) {
+                showError(QString("%1: toolPaths.%2 not configured (config: ~/.config/togit.ai/config.json)")
+                              .arg(cmd, key));
+                return;
+            }
+            finalCmd.replace(QStringLiteral("{tool:%1}").arg(key), shellQuote(toolPath));
+        }
+
+        // {path} is the wine-converted form of the clicked path (only if used).
+        if (finalCmd.contains(QStringLiteral("{path}"))) {
+            QString winPath = convertPathToWindows(path);
+            if (winPath.isEmpty()) {
+                showError(QString("%1: failed to convert path for Wine").arg(cmd));
+                return;
+            }
+            finalCmd.replace("{path}", shellQuote(winPath));
+        }
         
         qDebug() << "togit.ai executing command template:" << finalCmd;
 

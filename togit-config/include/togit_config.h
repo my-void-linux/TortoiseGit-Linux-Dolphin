@@ -29,6 +29,11 @@ void togit_config_free_string(char *s);
 struct ConfigHandle *togit_config_load(void);
 
 /**
+ * Last load error message (caller must free with togit_config_free_string); NULL if none
+ */
+char *togit_config_last_error(void);
+
+/**
  * Load configuration from specific path
  */
 struct ConfigHandle *togit_config_load_path(const char *path);
@@ -50,10 +55,12 @@ int togit_config_get_menu_style(struct ConfigHandle *handle);
 char *togit_config_get_group_name(struct ConfigHandle *handle);
 
 /**
- * Get tool path (returns C string, caller must free with togit_config_free_string)
- * tool: 0=diff, 1=log, 2=revisiongraph, 3=tortoisegit, 4=git, 5=gitgui, 6=gitk
+ * Get tool path by registry key name (returns C string, caller must free with togit_config_free_string)
+ * key: tool name as in config.json toolPaths.<key> (e.g. "revisiongraph", "diff", "mytool")
+ * Returns NULL if the key is absent or empty in toolPaths
  */
-char *togit_config_get_tool_path(struct ConfigHandle *handle, int tool);
+char *togit_config_get_tool_path_by_name(struct ConfigHandle *handle,
+                                         const char *key);
 
 /**
  * Check if action is visible

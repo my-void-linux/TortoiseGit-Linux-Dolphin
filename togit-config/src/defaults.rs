@@ -8,11 +8,11 @@ pub fn generate_default_config() -> Config {
     let mut action_commands = HashMap::new();
     action_commands.insert(
         "revisiongraph".to_string(),
-        "wine {toolPath} -command revisiongraph -path {path}".to_string(),
+        "wine {tool:revisiongraph} -command revisiongraph -path {path}".to_string(),
     );
     action_commands.insert(
         "tortoiselog".to_string(),
-        "wine {toolPath} -command log -path {path}".to_string(),
+        "wine {tool:revisiongraph} -command log -path {path}".to_string(),
     );
     config.action_commands = action_commands;
     config
