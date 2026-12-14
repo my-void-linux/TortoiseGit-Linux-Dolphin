@@ -17,13 +17,13 @@ const CONFIG_SCHEMA_STR: &str = r#"{
     "groupName": { "type": ["string", "null"], "default": null, "description": "Name of submenu group for all actions (except 'about'). If null, actions are at top level." },
     "toolPaths": {
       "type": "object",
-      "description": "Open registry of tool names to executable paths. Any string key is allowed; consumers look tools up by name. Known keys: diff (BeyondCompare), log (gitk), revisiongraph (TortoiseGitProc.exe), tortoisegit (tortoiseGitCmd script), git, gitGui, gitk.",
+      "description": "Open registry of tool names to executable paths. Any string key is allowed; consumers look tools up by name. Known keys: diff (BeyondCompare), log (gitk), TortoiseGit (TortoiseGitProc.exe via Wine), tortoisegit (tortoiseGitCmd script), git, gitGui, gitk.",
       "additionalProperties": { "type": ["string", "null"] },
       "properties": {
         "diff": { "type": ["string", "null"], "description": "Path to BeyondCompare (bcompare)" },
         "log": { "type": ["string", "null"], "description": "Path to gitk" },
-        "revisiongraph": { "type": ["string", "null"], "description": "Path to TortoiseGitProc.exe" },
-        "tortoisegit": { "type": ["string", "null"], "description": "Path to tortoiseGitCmd script" },
+        "TortoiseGit": { "type": ["string", "null"], "description": "Path to TortoiseGitProc.exe (Wine); referenced as {tool:TortoiseGit} by revisiongraph/tortoiselog templates" },
+        "tortoisegit": { "type": ["string", "null"], "description": "Path to tortoiseGitCmd script (optional; used by togit.ai rebase if configured)" },
         "git": { "type": "string", "default": "git" },
         "gitGui": { "type": "string", "default": "git-gui" },
         "gitk": { "type": "string", "default": "gitk" }

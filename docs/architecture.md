@@ -51,5 +51,6 @@ Per `../instructions.md`: no fallbacks, no silent failures.
 - Wrapper tool missing/not executable → `show_error` naming the
   `toolPaths.<key>` to set.
 
-Known retained exception: `rebase` tries TortoiseGit (via `tortoisegit` key)
-and otherwise uses `git gui rebase`; `open` tries dolphin/nautilus/thunar.
+Known retained exception: `rebase` tries TortoiseGit (via the optional
+`tortoisegit` key; the current shipped config does not set it, so rebase uses
+`git gui rebase`); `open` tries dolphin/nautilus/thunar.

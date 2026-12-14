@@ -4,8 +4,9 @@ Single source of truth: `~/.config/togit.ai/config.json`
 (schema: `~/.config/togit.ai/config.schema.json`, inspectable via
 `togit-config schema`).
 
-**First run:** if `config.json` does not exist, it is created from defaults
-and then read. There is no other config source — no `.path` files, no
+**First run:** if `config.json` does not exist, it is created from the
+built-in defaults (`generate_default_config()`, kept identical to the shipped
+live config) and then read. There is no other config source — no `.path` files, no
 environment-variable fallbacks, no hardcoded menu fallbacks. If the file is
 invalid, the plugin shows the validation error (notification) and logs it to
 `~/.config/togit.ai/logs/error.log`; no menu is rendered until it is fixed.
@@ -22,14 +23,14 @@ Known keys (documented in the schema):
 |-----|---------|
 | `diff` | BeyondCompare (`bcompare`) |
 | `log` | gitk for "Log (gitk)" |
-| `revisiongraph` | `TortoiseGitProc.exe` (Wine) — used by Revision Graph and Log (tortoise) |
-| `tortoisegit` | `tortoiseGitCmd` script (used by `togit.ai` rebase) |
+| `TortoiseGit` | `TortoiseGitProc.exe` (Wine) — used by Revision Graph and Log (tortoise) via `{tool:TortoiseGit}` |
+| `tortoisegit` | `tortoiseGitCmd` script — optional; if absent, `togit.ai` rebase uses `git gui rebase` |
 | `git` | `git` (default `"git"`) |
 | `gitGui` | `git-gui` (default `"git-gui"`) |
 | `gitk` | `gitk` (default `"gitk"`) |
 
 ```bash
-togit-config get    toolPaths.revisiongraph        # show one tool
+togit-config get    toolPaths.TortoiseGit          # show one tool
 togit-config set    toolPaths.mytool /opt/mytool   # add/update a tool
 togit-config test   toolPaths.mytool               # exists + executable (or found in PATH)
 togit-config remove toolPaths.mytool               # delete an entry
@@ -48,8 +49,8 @@ Actions listed here are executed **directly by the C++ plugin** (no
 
 ```json
 "actionCommands": {
-  "revisiongraph": "wine {tool:revisiongraph} -command revisiongraph -path {path}",
-  "tortoiselog":   "wine {tool:revisiongraph} -command log -path {path}"
+  "revisiongraph": "wine {tool:TortoiseGit} -command revisiongraph -path {path}",
+  "tortoiselog":   "wine {tool:TortoiseGit} -command log -path {path}"
 }
 ```
 
@@ -83,10 +84,18 @@ wrapper, which reads its tools from `toolPaths` via the CLI (no fallbacks).
 - `menus`: map of group name → action IDs (`categorized` only). Edit with
   `togit-config menus`, `togit-config move <action> <group>`,
   `togit-config ungroup <action>`.
-- `actionVisibility`: per-action show/hide booleans.
+- `actionVisibility`: per-action show/hide booleans. This is the **only**
+  place `about` appears in the JSON:
+  ```json
+  "actionVisibility": { "...": "...", "about": true, "settings": true }
+  ```
+  Set `"about": false` (or `togit-config set actionVisibility.about false`)
+  to hide the About item everywhere.
 - **About** is always top-level in the togit.ai menu (git and non-git folders,
   files and folders), controlled only by `actionVisibility.about`. It is not
-  part of any `menus` group.
+  part of any `menus` group and is skipped if listed in one. Clicking it runs
+  `togit.ai about`, which prints a short text and shows the same in a
+  kdialog/zenity dialog when available.
 
 Context rules: non-git folders show Init/Clone (+ About); files show
 Delete/Add-to-.gitignore instead of folder-only actions; Stash/Branch groups

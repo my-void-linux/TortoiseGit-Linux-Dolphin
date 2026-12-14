@@ -66,15 +66,17 @@ Optional TortoiseGit-via-Wine: `wine` + TortoiseGit installed in a Wine prefix.
 
 ## Required settings on a fresh machine
 
-Defaults ship `git`/`gitGui`/`gitk` only. Before first use, point the
+Defaults ship the live config verbatim (including this machine's Wine
+TortoiseGit and BeyondCompare paths). On a different machine, point the
 machine-specific tools at real executables (see configuration.md):
 
 ```bash
-togit-config set toolPaths.revisiongraph "<wineprefix>/drive_c/Program Files/TortoiseGit/bin/TortoiseGitProc.exe"
-togit-config set toolPaths.tortoisegit   "<repo>/usr/bin/tortoiseGitCmd"
+togit-config set toolPaths.TortoiseGit "<wineprefix>/drive_c/Program Files/TortoiseGit/bin/TortoiseGitProc.exe"
 togit-config set toolPaths.diff          "<path-to-bcompare>"
 togit-config set toolPaths.log           "/usr/bin/gitk"
-togit-config test toolPaths.revisiongraph   # repeat per key
+# optional — only if you want TortoiseGit rebase via tortoiseGitCmd:
+# togit-config set toolPaths.tortoisegit "<repo>/usr/bin/tortoiseGitCmd"
+togit-config test toolPaths.TortoiseGit   # repeat per key
 togit-config validate
 ```
 

@@ -2,17 +2,51 @@ use crate::config::Config;
 use std::collections::HashMap;
 use std::path::PathBuf;
 
-/// Generate default configuration
+/// Generate default configuration.
+/// Mirrors the shipped live config exactly: if config.json is erased, the
+/// recreated file is identical in content (JSON object key order may vary).
 pub fn generate_default_config() -> Config {
     let mut config = Config::default();
+
+    let mut tool_paths = HashMap::new();
+    tool_paths.insert("gitk".to_string(), "gitk".to_string());
+    tool_paths.insert("log".to_string(), "/usr/bin/gitk".to_string());
+    tool_paths.insert("gitGui".to_string(), "git-gui".to_string());
+    tool_paths.insert("diff".to_string(), "/home/void/.local/bin/bcompare".to_string());
+    tool_paths.insert("git".to_string(), "git".to_string());
+    tool_paths.insert(
+        "TortoiseGit".to_string(),
+        "/home/void/.wine/drive_c/Program Files/TortoiseGit/bin/TortoiseGitProc.exe".to_string(),
+    );
+    config.tool_paths.map = tool_paths;
+
+    let mut menus = HashMap::new();
+    menus.insert("Repository".to_string(), vec![
+        "open".to_string(), "fetch".to_string(), "status".to_string(),
+        "log".to_string(), "tortoiselog".to_string(), "commit".to_string(), "pull".to_string(),
+        "push".to_string(), "diff".to_string(), "rebase".to_string(), "config".to_string(),
+    ]);
+    menus.insert("Settings".to_string(), vec![
+        "gitignore".to_string(), "remove".to_string(), "settings".to_string(),
+        "revisiongraph".to_string(),
+    ]);
+    menus.insert("Stash".to_string(), vec![
+        "stash list".to_string(), "stash push".to_string(), "stash pop".to_string(),
+        "stash drop".to_string(), "stash apply".to_string(),
+    ]);
+    menus.insert("Branch".to_string(), vec![
+        "branch".to_string(), "merge".to_string(), "cherrypick".to_string(),
+    ]);
+    config.menus = menus;
+
     let mut action_commands = HashMap::new();
     action_commands.insert(
         "revisiongraph".to_string(),
-        "wine {tool:revisiongraph} -command revisiongraph -path {path}".to_string(),
+        "wine {tool:TortoiseGit} -command revisiongraph -path {path}".to_string(),
     );
     action_commands.insert(
         "tortoiselog".to_string(),
-        "wine {tool:revisiongraph} -command log -path {path}".to_string(),
+        "wine {tool:TortoiseGit} -command log -path {path}".to_string(),
     );
     config.action_commands = action_commands;
     config

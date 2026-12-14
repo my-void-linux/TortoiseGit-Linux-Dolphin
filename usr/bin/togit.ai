@@ -357,7 +357,7 @@ case "$CMD" in
         log_action "revisiongraph"
         # Call wine directly, bypassing tortoiseGitCmd middleman
         REPO_WIN="$(winepath -w "$REPO_PATH" 2>/dev/null)"
-        TG_PATH="$(get_tool_path "revisiongraph")"
+        TG_PATH="$(get_tool_path "TortoiseGit")"
         wine "$TG_PATH" -command revisiongraph -path "$REPO_WIN" &
         ;;
 
