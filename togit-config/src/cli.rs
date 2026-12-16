@@ -10,8 +10,9 @@ use std::path::PathBuf;
 #[command(name = "togit-config")]
 #[command(about = "Configuration management for togit.ai", long_about = None)]
 struct Cli {
+    /// Subcommand; with none given, the TUI opens (requires a terminal).
     #[command(subcommand)]
-    command: Commands,
+    command: Option<Commands>,
 }
 
 #[derive(Subcommand)]
@@ -94,12 +95,22 @@ enum Commands {
         #[arg(short, long)]
         config: Option<PathBuf>,
     },
+    /// Open the terminal UI (also the default with no subcommand)
+    #[command(alias = "ui")]
+    Tui {
+        /// Path to config file (default: ~/.config/togit.ai/config.json)
+        #[arg(short, long)]
+        config: Option<PathBuf>,
+    },
 }
 
 pub fn run_cli() -> Result<()> {
     let cli = Cli::parse();
 
-    match cli.command {
+    let Some(command) = cli.command else {
+        return crate::tui::run_tui(None);
+    };
+    match command {
         Commands::Validate { config } => {
             let config_path = config.unwrap_or_else(|| {
                 dirs::config_dir()
@@ -192,6 +203,7 @@ pub fn run_cli() -> Result<()> {
             println!("Ungrouped '{}'", action);
             Ok(())
         }
+        Commands::Tui { config } => crate::tui::run_tui(config),
     }
 }
 
@@ -210,8 +222,21 @@ fn load_config_from(path: Option<PathBuf>) -> Result<Config> {
 }
 
 fn get_nested_value(config: &Config, key: &str) -> Result<String> {
-    let json = serde_json::to_value(config)?;
     let parts: Vec<&str> = key.split('.').collect();
+    // Catalogue entries are addressed by action ID, not array index.
+    if let ["actions", id, field] = parts.as_slice() {
+        let def = config
+            .actions
+            .iter()
+            .find(|a| &a.id == id)
+            .ok_or_else(|| anyhow::anyhow!("Key not found: {}", key))?;
+        return Ok(match *field {
+            "name" => def.name.clone(),
+            "visible" => def.visible.to_string(),
+            _ => return Err(anyhow::anyhow!("Key not found: {}", key)),
+        });
+    }
+    let json = serde_json::to_value(config)?;
     let mut current = &json;
     for part in parts {
         current = current.get(part).ok_or_else(|| anyhow::anyhow!("Key not found: {}", key))?;
@@ -243,37 +268,22 @@ fn set_nested_value(config: &mut Config, key: &str, value: &str) -> Result<()> {
         ["toolPaths", tool] => {
             config.tool_paths.set(tool, value);
         }
-        ["actionVisibility", action] => {
-            let visibility = value.parse::<bool>()?;
-            match *action {
-                "init" => config.action_visibility.init = visibility,
-                "clone" => config.action_visibility.clone = visibility,
-                "open" => config.action_visibility.open = visibility,
-                "fetch" => config.action_visibility.fetch = visibility,
-                "status" => config.action_visibility.status = visibility,
-                "log" => config.action_visibility.log = visibility,
-                "commit" => config.action_visibility.commit = visibility,
-                "pull" => config.action_visibility.pull = visibility,
-                "push" => config.action_visibility.push = visibility,
-                "diff" => config.action_visibility.diff = visibility,
-                "repostatus" => config.action_visibility.repostatus = visibility,
-                "rebase" => config.action_visibility.rebase = visibility,
-                "stashList" => config.action_visibility.stash_list = visibility,
-                "stashPush" => config.action_visibility.stash_push = visibility,
-                "stashPop" => config.action_visibility.stash_pop = visibility,
-                "stashDrop" => config.action_visibility.stash_drop = visibility,
-                "stashApply" => config.action_visibility.stash_apply = visibility,
-                "branch" => config.action_visibility.branch = visibility,
-                "merge" => config.action_visibility.merge = visibility,
-                "cherrypick" => config.action_visibility.cherrypick = visibility,
-                "gitignore" => config.action_visibility.gitignore = visibility,
-                "remove" => config.action_visibility.remove = visibility,
-                "config" => config.action_visibility.config = visibility,
-                "revisiongraph" => config.action_visibility.revisiongraph = visibility,
-                "about" => config.action_visibility.about = visibility,
-                "settings" => config.action_visibility.settings = visibility,
-                _ => return Err(anyhow::anyhow!("Unknown action: {}", action)),
-            }
+        ["actions", action, "visible"] => {
+            let visible = value.parse::<bool>()?;
+            let def = config
+                .actions
+                .iter_mut()
+                .find(|a| &a.id == *action)
+                .ok_or_else(|| anyhow::anyhow!("Unknown action in actions catalogue: {}", action))?;
+            def.visible = visible;
+        }
+        ["actions", action, "name"] => {
+            let def = config
+                .actions
+                .iter_mut()
+                .find(|a| &a.id == *action)
+                .ok_or_else(|| anyhow::anyhow!("Unknown action in actions catalogue: {}", action))?;
+            def.name = value.to_string();
         }
         ["actionCommands", action] => {
             config.action_commands.insert(action.to_string(), value.to_string());

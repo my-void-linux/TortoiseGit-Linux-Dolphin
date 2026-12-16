@@ -6,7 +6,8 @@ Single source of truth: `~/.config/togit.ai/config.json`
 
 **First run:** if `config.json` does not exist, it is created from the
 built-in defaults (`generate_default_config()`, kept identical to the shipped
-live config) and then read. There is no other config source — no `.path` files, no
+live config except home-relative paths — `diff` and `TortoiseGit` are resolved
+against the current machine's home directory at creation time) and then read. There is no other config source — no `.path` files, no
 environment-variable fallbacks, no hardcoded menu fallbacks. If the file is
 invalid, the plugin shows the validation error (notification) and logs it to
 `~/.config/togit.ai/logs/error.log`; no menu is rendered until it is fixed.
@@ -28,6 +29,7 @@ Known keys (documented in the schema):
 | `git` | `git` (default `"git"`) |
 | `gitGui` | `git-gui` (default `"git-gui"`) |
 | `gitk` | `gitk` (default `"gitk"`) |
+| `terminal` | Terminal emulator for the Settings action → TUI (e.g. `kitty`, `konsole`); default `"kitty"`, set your own |
 
 ```bash
 togit-config get    toolPaths.TortoiseGit          # show one tool
@@ -77,23 +79,43 @@ to `~/.config/togit.ai/logs/error.log`.
 Actions **without** an `actionCommands` entry go through the `togit.ai`
 wrapper, which reads its tools from `toolPaths` via the CLI (no fallbacks).
 
-## menuStyle, groupName, menus, actionVisibility
+## actions — action catalogue (item names live in JSON)
+
+```json
+"actions": [
+  { "id": "stash list", "name": "Stash List", "visible": true },
+  { "id": "about", "name": "About", "visible": true }
+]
+```
+
+Single source of truth for action IDs, display names, and visibility: the
+TUI Menus/Visibility screens and the Dolphin plugin read all three from
+here (icons stay in plugin code). Add/remove/rename entries in JSON — the
+TUI picks them up. Every action has a `visible` flag (default `true`).
+Configs without an `actions` field get the built-in catalogue (27 actions)
+on load. Pre-production note: there is no config migration — an older
+`config.json` (e.g. with an `actionVisibility` section) must be erased and
+recreated, or edited by hand.
+
+## menuStyle, groupName, menus
 
 - `menuStyle`: `"categorized"` (submenus) or `"flat"`.
 - `groupName`: optional wrapper submenu containing grouped actions.
 - `menus`: map of group name → action IDs (`categorized` only). Edit with
   `togit-config menus`, `togit-config move <action> <group>`,
   `togit-config ungroup <action>`.
-- `actionVisibility`: per-action show/hide booleans. This is the **only**
-  place `about` appears in the JSON:
-  ```json
-  "actionVisibility": { "...": "...", "about": true, "settings": true }
-  ```
-  Set `"about": false` (or `togit-config set actionVisibility.about false`)
-  to hide the About item everywhere.
-- **About** is always top-level in the togit.ai menu (git and non-git folders,
-  files and folders), controlled only by `actionVisibility.about`. It is not
-  part of any `menus` group and is skipped if listed in one. Clicking it runs
+- Hiding an action: set `"visible": false` on its `actions` catalogue
+  entry, use the TUI Visibility screen, or
+  `togit-config set actions.<id>.visible false` (IDs with spaces work, e.g.
+  `togit-config set "actions.stash list.visible" false`). Hiding works in
+  both menu styles and also for top-level-only actions.
+- **About placement is user-configured** like any other action: if `about`
+  is listed in a `menus` group it renders inside that group (categorized
+  style); if it is in no group it renders top-level — that absence is the
+  shipped default (git and non-git folders, files and folders). Move it with
+  `togit-config move about <group>` / `togit-config ungroup about`, edit the
+  JSON, or use the Menus screen of `togit-config tui`. In `flat` style groups
+  are not rendered, so About stays top-level. Clicking it runs
   `togit.ai about`, which prints a short text and shows the same in a
   kdialog/zenity dialog when available.
 

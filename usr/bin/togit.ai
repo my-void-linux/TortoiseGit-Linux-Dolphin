@@ -74,6 +74,10 @@ SUBCMD=""
 if [[ "$CMD" == "stash" && -n "${2:-}" && "$2" =~ ^(list|push|pop|drop|apply)$ ]]; then
     SUBCMD="$2"
     PATH_ARG="${3:-.}"
+elif [[ "$CMD" == stash\ * ]]; then
+    # Single-arg form, e.g. togit.ai "stash list" /path
+    SUBCMD="${CMD#stash }"
+    CMD="stash"
 fi
 
 # Resolve path to absolute
@@ -175,7 +179,9 @@ run_bcompare() {
 case "$CMD" in
     init)
         log_action "init"
-        "$GIT" init
+        rc=0; INIT_OUTPUT="$("$GIT" init 2>&1)" || rc=$?
+        if [[ $rc -ne 0 ]]; then show_error "git init failed: $INIT_OUTPUT"; exit 1; fi
+        show_info "$INIT_OUTPUT" "Git Init"
         ;;
 
     clone)
@@ -201,12 +207,14 @@ case "$CMD" in
 
     fetch)
         log_action "fetch"
-        "$GIT" fetch --all --prune
+        rc=0; FETCH_OUTPUT="$("$GIT" fetch --all --prune 2>&1)" || rc=$?
+        if [[ $rc -ne 0 ]]; then show_error "git fetch failed: $FETCH_OUTPUT"; exit 1; fi
+        show_info "${FETCH_OUTPUT:-Fetch complete.}" "Git Fetch"
         ;;
 
     status)
         log_action "status"
-        STATUS_OUTPUT="$("$GIT" status 2>&1)"
+        STATUS_OUTPUT="$("$GIT" status 2>&1)" || true
         show_info "$STATUS_OUTPUT" "Git Status"
         ;;
 
@@ -222,13 +230,13 @@ case "$CMD" in
 
     pull)
         log_action "pull"
-        PULL_OUTPUT="$("$GIT" pull 2>&1)"
+        PULL_OUTPUT="$("$GIT" pull 2>&1)" || true
         show_info "$PULL_OUTPUT" "Git Pull"
         ;;
 
     push)
         log_action "push"
-        PUSH_OUTPUT="$("$GIT" push 2>&1)"
+        PUSH_OUTPUT="$("$GIT" push 2>&1)" || true
         show_info "$PUSH_OUTPUT" "Git Push"
         ;;
 
@@ -263,7 +271,7 @@ case "$CMD" in
     repostatus)
         # Repository status (folder diff)
         log_action "repostatus"
-        STATUS_OUTPUT="$("$GIT" status 2>&1)"
+        STATUS_OUTPUT="$("$GIT" status 2>&1)" || true
         show_info "$STATUS_OUTPUT" "Repository Status"
         ;;
 
@@ -282,27 +290,14 @@ case "$CMD" in
         # SUBCMD already parsed earlier for multi-word command handling
         SUBCMD="${SUBCMD:-list}"
         log_action "stash $SUBCMD"
-        case "$SUBCMD" in
-            list)
-                "$GIT" stash list
-                ;;
-            push)
-                "$GIT" stash push
-                ;;
-            pop)
-                "$GIT" stash pop
-                ;;
-            drop)
-                "$GIT" stash drop
-                ;;
-            apply)
-                "$GIT" stash apply
-                ;;
-            *)
-                echo "Usage: togit.ai stash {list|push|pop|drop|apply}" >&2
-                exit 1
-                ;;
-        esac
+        # Capture + dialog: the plugin launches this wrapper detached, so
+        # bare stdout/stderr (and the exit code) would be discarded.
+        rc=0; STASH_OUTPUT="$("$GIT" -C "$REPO_PATH" stash "$SUBCMD" 2>&1)" || rc=$?
+        if [[ $rc -ne 0 ]]; then
+            show_error "git stash $SUBCMD failed: $STASH_OUTPUT"
+            exit 1
+        fi
+        show_info "${STASH_OUTPUT:-No stashes.}" "Git Stash $SUBCMD"
         ;;
 
     branch)
@@ -375,7 +370,18 @@ EOF
 
     settings)
         log_action "settings"
-        show_info "Settings menu - configure via ~/.config/togit.ai/config.json\nRun 'togit-config' to manage settings." "togit.ai Settings"
+        # TUI needs a terminal: run it directly when we have one (terminal
+        # launches), otherwise open the configured terminal emulator.
+        # Which terminal is user config (toolPaths.terminal), not hardcoded.
+        if [[ -t 0 && -t 1 ]]; then
+            exec "$TOGIT_CONFIG_CLI" tui
+        fi
+        TERM_TOOL="$(resolve_tool "$(get_tool_path "terminal")")"
+        if [[ -z "$TERM_TOOL" ]]; then
+            show_error "toolPaths.terminal not configured or not executable (config: ~/.config/togit.ai/config.json). Run: togit-config set toolPaths.terminal kitty  (or your terminal emulator)"
+            exit 1
+        fi
+        "$TERM_TOOL" "$TOGIT_CONFIG_CLI" tui &
         ;;
 
     *)

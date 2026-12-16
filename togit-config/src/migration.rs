@@ -107,7 +107,7 @@ pub fn load_config() -> Result<Config> {
     } else {
         // First run (or config.json deleted): create it from defaults, then read from it.
         // No other config source is consulted.
-        let config = crate::defaults::generate_default_config();
+        let config = crate::defaults::generate_default_config()?;
         save_config(&config)?;
         Ok(config)
     }

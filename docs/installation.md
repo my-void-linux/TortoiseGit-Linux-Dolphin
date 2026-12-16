@@ -66,8 +66,11 @@ Optional TortoiseGit-via-Wine: `wine` + TortoiseGit installed in a Wine prefix.
 
 ## Required settings on a fresh machine
 
-Defaults ship the live config verbatim (including this machine's Wine
-TortoiseGit and BeyondCompare paths). On a different machine, point the
+Defaults ship with paths resolved against the machine's home directory
+(`<home>/.wine/.../TortoiseGitProc.exe`, `<home>/.local/bin/bcompare`), the
+built-in `actions` catalogue (IDs + display names), and
+`toolPaths.terminal` = `"kitty"` (change it to your terminal; the Settings
+action opens the TUI in it). On a different machine, point the
 machine-specific tools at real executables (see configuration.md):
 
 ```bash
@@ -79,6 +82,12 @@ togit-config set toolPaths.log           "/usr/bin/gitk"
 togit-config test toolPaths.TortoiseGit   # repeat per key
 togit-config validate
 ```
+
+Or edit interactively: `togit-config tui` (also the default with no
+subcommand; requires a terminal — Dolphin's Settings action opens it in
+`toolPaths.terminal`). Keys: `↑/↓` move, `Tab` pane, `Enter` edit/toggle, `s` save,
+`q` quit, `?` help. The Menus screen edits each action's group (empty =
+top-level), including `about`.
 
 ## Post-install checks
 

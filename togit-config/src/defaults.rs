@@ -4,19 +4,29 @@ use std::path::PathBuf;
 
 /// Generate default configuration.
 /// Mirrors the shipped live config exactly: if config.json is erased, the
-/// recreated file is identical in content (JSON object key order may vary).
-pub fn generate_default_config() -> Config {
+/// recreated file is identical in content (JSON object key order may vary),
+/// with home-relative tool paths resolved against the current machine's
+/// home directory instead of a baked-in username.
+pub fn generate_default_config() -> anyhow::Result<Config> {
+    let home = dirs::home_dir()
+        .ok_or_else(|| anyhow::anyhow!("Could not determine home directory"))?;
     let mut config = Config::default();
 
     let mut tool_paths = HashMap::new();
     tool_paths.insert("gitk".to_string(), "gitk".to_string());
     tool_paths.insert("log".to_string(), "/usr/bin/gitk".to_string());
     tool_paths.insert("gitGui".to_string(), "git-gui".to_string());
-    tool_paths.insert("diff".to_string(), "/home/void/.local/bin/bcompare".to_string());
+    tool_paths.insert(
+        "diff".to_string(),
+        home.join(".local/bin/bcompare").to_string_lossy().into_owned(),
+    );
     tool_paths.insert("git".to_string(), "git".to_string());
+    tool_paths.insert("terminal".to_string(), "kitty".to_string());
     tool_paths.insert(
         "TortoiseGit".to_string(),
-        "/home/void/.wine/drive_c/Program Files/TortoiseGit/bin/TortoiseGitProc.exe".to_string(),
+        home.join(".wine/drive_c/Program Files/TortoiseGit/bin/TortoiseGitProc.exe")
+            .to_string_lossy()
+            .into_owned(),
     );
     config.tool_paths.map = tool_paths;
 
@@ -49,7 +59,7 @@ pub fn generate_default_config() -> Config {
         "wine {tool:TortoiseGit} -command log -path {path}".to_string(),
     );
     config.action_commands = action_commands;
-    config
+    Ok(config)
 }
 
 /// Get default config directory path
@@ -74,7 +84,7 @@ pub fn write_default_files() -> anyhow::Result<()> {
     let config_dir = get_default_config_dir();
     std::fs::create_dir_all(&config_dir)?;
 
-    let config = generate_default_config();
+    let config = generate_default_config()?;
     let config_json = serde_json::to_string_pretty(&config)?;
     std::fs::write(config_dir.join("config.json"), config_json)?;
 

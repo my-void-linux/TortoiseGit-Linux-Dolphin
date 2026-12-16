@@ -10,11 +10,11 @@ const CONFIG_SCHEMA_STR: &str = r#"{
   "title": "togit.ai Configuration",
   "type": "object",
   "additionalProperties": false,
-  "required": ["version", "menuStyle", "toolPaths", "actionVisibility", "customCommands"],
+  "required": ["version", "menuStyle", "toolPaths", "customCommands"],
   "properties": {
     "version": { "type": "integer", "const": 1 },
     "menuStyle": { "type": "string", "enum": ["flat", "categorized"], "default": "categorized" },
-    "groupName": { "type": ["string", "null"], "default": null, "description": "Name of submenu group for all actions (except 'about'). If null, actions are at top level." },
+    "groupName": { "type": ["string", "null"], "default": null, "description": "Name of submenu group for all actions. If null, actions are at top level." },
     "toolPaths": {
       "type": "object",
       "description": "Open registry of tool names to executable paths. Any string key is allowed; consumers look tools up by name. Known keys: diff (BeyondCompare), log (gitk), TortoiseGit (TortoiseGitProc.exe via Wine), tortoisegit (tortoiseGitCmd script), git, gitGui, gitk.",
@@ -26,40 +26,8 @@ const CONFIG_SCHEMA_STR: &str = r#"{
         "tortoisegit": { "type": ["string", "null"], "description": "Path to tortoiseGitCmd script (optional; used by togit.ai rebase if configured)" },
         "git": { "type": "string", "default": "git" },
         "gitGui": { "type": "string", "default": "git-gui" },
-        "gitk": { "type": "string", "default": "gitk" }
-      }
-    },
-    "actionVisibility": {
-      "type": "object",
-      "description": "Show/hide specific actions in menu",
-      "additionalProperties": { "type": "boolean" },
-      "properties": {
-        "init": { "type": "boolean", "default": true },
-        "clone": { "type": "boolean", "default": true },
-        "open": { "type": "boolean", "default": true },
-        "fetch": { "type": "boolean", "default": true },
-        "status": { "type": "boolean", "default": true },
-        "log": { "type": "boolean", "default": true },
-        "commit": { "type": "boolean", "default": true },
-        "pull": { "type": "boolean", "default": true },
-        "push": { "type": "boolean", "default": true },
-        "diff": { "type": "boolean", "default": true },
-        "repostatus": { "type": "boolean", "default": true },
-        "rebase": { "type": "boolean", "default": true },
-        "stashList": { "type": "boolean", "default": true },
-        "stashPush": { "type": "boolean", "default": true },
-        "stashPop": { "type": "boolean", "default": true },
-        "stashDrop": { "type": "boolean", "default": true },
-        "stashApply": { "type": "boolean", "default": true },
-        "branch": { "type": "boolean", "default": true },
-        "merge": { "type": "boolean", "default": true },
-        "cherrypick": { "type": "boolean", "default": true },
-        "gitignore": { "type": "boolean", "default": true },
-        "remove": { "type": "boolean", "default": true },
-        "config": { "type": "boolean", "default": true },
-        "revisiongraph": { "type": "boolean", "default": true },
-        "about": { "type": "boolean", "default": true },
-        "settings": { "type": "boolean", "default": true }
+        "gitk": { "type": "string", "default": "gitk" },
+        "terminal": { "type": ["string", "null"], "description": "Terminal emulator used by the Settings action to open the TUI (e.g. kitty, konsole, alacritty)" }
       }
     },
     "customCommands": {
@@ -90,6 +58,20 @@ const CONFIG_SCHEMA_STR: &str = r#"{
       "description": "Command templates for built-in actions. Supports {tool:<key>} (path of toolPaths.<key>, shell-quoted) and {path} (target path, shell-quoted) placeholders.",
       "additionalProperties": {
         "type": "string"
+      }
+    },
+    "actions": {
+      "type": "array",
+      "description": "Action catalogue: the single source of item names/IDs/visibility. TUI and Dolphin plugin read display names and visible flags from here.",
+      "items": {
+        "type": "object",
+        "required": ["id", "name"],
+        "additionalProperties": false,
+        "properties": {
+          "id": { "type": "string", "description": "Action ID as used in menus (e.g. 'stash list')" },
+          "name": { "type": "string", "description": "Display name in menus/TUI" },
+          "visible": { "type": "boolean", "default": true, "description": "Show this action in menus" }
+        }
       }
     }
   }

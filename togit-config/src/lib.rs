@@ -9,6 +9,7 @@ pub mod defaults;
 pub mod ffi;
 pub mod migration;
 pub mod schema;
+pub mod tui;
 
 #[cfg(test)]
 mod tests {
@@ -22,6 +23,20 @@ mod tests {
         let config = Config::default();
         assert_eq!(config.version, 1);
         assert!(matches!(config.menu_style, crate::config::MenuStyle::Categorized));
+    }
+
+    #[test]
+    fn test_generated_defaults_use_runtime_home() {
+        let config = crate::defaults::generate_default_config().unwrap();
+        let home = dirs::home_dir().unwrap();
+        assert_eq!(
+            config.get_tool_path_by_name("diff"),
+            Some(home.join(".local/bin/bcompare").to_str().unwrap())
+        );
+        assert_eq!(
+            config.get_tool_path_by_name("TortoiseGit"),
+            Some(home.join(".wine/drive_c/Program Files/TortoiseGit/bin/TortoiseGitProc.exe").to_str().unwrap())
+        );
     }
 
     #[test]
@@ -45,7 +60,6 @@ mod tests {
             "version": 1,
             "menuStyle": "invalid",
             "toolPaths": {},
-            "actionVisibility": {},
             "customCommands": []
         });
         assert!(validate_config(&json).is_err());
@@ -67,9 +81,17 @@ mod tests {
 
     #[test]
     fn test_action_visibility() {
-        let config = Config::default();
-        assert!(config.is_action_visible(crate::config::Action::Init));
-        assert!(config.is_action_visible(crate::config::Action::Status));
-        assert!(config.is_action_visible(crate::config::Action::Settings));
+        let mut config = Config::default();
+        assert!(config.is_action_visible_by_id("init"));
+        assert!(config.is_action_visible_by_id("status"));
+        assert!(config.is_action_visible_by_id("settings"));
+        assert!(config.is_action_visible_by_id("tortoiselog"));
+        config
+            .actions
+            .iter_mut()
+            .find(|a| a.id == "about")
+            .unwrap()
+            .visible = false;
+        assert!(!config.is_action_visible_by_id("about"));
     }
 }

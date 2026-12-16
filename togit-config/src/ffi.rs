@@ -1,4 +1,4 @@
-use crate::config::{Action, Config};
+use crate::config::Config;
 use crate::migration::{load_config, save_config, validate_config, get_schema_string, get_config_dir};
 use std::cell::RefCell;
 use std::ffi::{CStr, CString};
@@ -137,49 +137,21 @@ pub extern "C" fn togit_config_get_tool_path_by_name(handle: *mut ConfigHandle, 
     }
 }
 
-/// Check if action is visible
-/// action: 0=init, 1=clone, 2=open, 3=fetch, 4=status, 5=log, 6=commit, 7=pull, 8=push,
-///         9=diff, 10=repostatus, 11=rebase, 12=stashList, 13=stashPush, 14=stashPop,
-///         15=stashDrop, 16=stashApply, 17=branch, 18=merge, 19=cherrypick, 20=gitignore,
-///         21=remove, 22=config, 23=revisiongraph, 24=about, 25=settings
+/// Check if action (by ID, e.g. "stash list") is visible per the JSON
+/// actions catalogue. Unlisted IDs are visible.
 #[no_mangle]
-pub extern "C" fn togit_config_is_action_visible(handle: *mut ConfigHandle, action: c_int) -> bool {
-    if handle.is_null() {
+pub extern "C" fn togit_config_is_action_visible_by_name(handle: *mut ConfigHandle, action_id: *const c_char) -> bool {
+    if handle.is_null() || action_id.is_null() {
         return false;
     }
     let handle = unsafe { &*handle };
-
-    let action_enum = match action {
-        0 => Action::Init,
-        1 => Action::Clone,
-        2 => Action::Open,
-        3 => Action::Fetch,
-        4 => Action::Status,
-        5 => Action::Log,
-        6 => Action::Commit,
-        7 => Action::Pull,
-        8 => Action::Push,
-        9 => Action::Diff,
-        10 => Action::Repostatus,
-        11 => Action::Rebase,
-        12 => Action::StashList,
-        13 => Action::StashPush,
-        14 => Action::StashPop,
-        15 => Action::StashDrop,
-        16 => Action::StashApply,
-        17 => Action::Branch,
-        18 => Action::Merge,
-        19 => Action::Cherrypick,
-        20 => Action::Gitignore,
-        21 => Action::Remove,
-        22 => Action::Config,
-        23 => Action::RevisionGraph,
-        24 => Action::About,
-        25 => Action::Settings,
-        _ => return false,
+    let action_id_str = unsafe {
+        match CStr::from_ptr(action_id).to_str() {
+            Ok(s) => s,
+            Err(_) => return false,
+        }
     };
-
-    handle.config.is_action_visible(action_enum)
+    handle.config.is_action_visible_by_id(action_id_str)
 }
 
 /// Get custom commands count
@@ -410,6 +382,26 @@ pub extern "C" fn togit_config_get_action_command(handle: *mut ConfigHandle, act
     };
     match handle.config.get_action_command(action_id_str) {
         Some(cmd) if !cmd.is_empty() => to_c_string(cmd.to_string()),
+        _ => ptr::null_mut(),
+    }
+}
+
+/// Get display name for an action ID from the JSON `actions` catalogue
+/// (caller must free with togit_config_free_string); NULL if not listed.
+#[no_mangle]
+pub extern "C" fn togit_config_get_action_name(handle: *mut ConfigHandle, action_id: *const c_char) -> *mut c_char {
+    if handle.is_null() || action_id.is_null() {
+        return ptr::null_mut();
+    }
+    let handle = unsafe { &*handle };
+    let action_id_str = unsafe {
+        match CStr::from_ptr(action_id).to_str() {
+            Ok(s) => s,
+            Err(_) => return ptr::null_mut(),
+        }
+    };
+    match handle.config.get_action_name(action_id_str) {
+        Some(name) if !name.is_empty() => to_c_string(name.to_string()),
         _ => ptr::null_mut(),
     }
 }

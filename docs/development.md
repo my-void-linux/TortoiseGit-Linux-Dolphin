@@ -45,7 +45,7 @@ Run after any change to plugin, library, wrapper, or config handling:
 
 ## TODO
 
-- [ ] Rust TUI frontend for config/menu editing (ratatui; `togit-config menus/move/ungroup` exist)
+- [x] Rust TUI frontend for config/menu editing (`togit-config tui`, ratatui)
 - [ ] Qt settings dialog
 - [ ] Icon suite for all resolution sizes
 - [ ] Man page for the CLI

@@ -1,7 +1,8 @@
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 
-/// Configuration version for migration support
+/// Configuration version. Still 1: pre-production, breaking shape changes
+/// are made in place (configs are erased and recreated, no migration chain).
 pub const CONFIG_VERSION: u32 = 1;
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -11,12 +12,16 @@ pub struct Config {
     pub menu_style: MenuStyle,
     pub group_name: Option<String>,
     pub tool_paths: ToolPaths,
-    pub action_visibility: ActionVisibility,
     pub custom_commands: Vec<CustomCommand>,
     #[serde(default = "default_menus")]
     pub menus: HashMap<String, Vec<String>>,
     #[serde(default, skip_serializing_if = "HashMap::is_empty")]
     pub action_commands: HashMap<String, String>,
+    /// Action catalogue: IDs, display names, and visibility keys.
+    /// Single source of truth for item names (JSON, not code): the TUI and
+    /// the Dolphin plugin read names from here. Icons stay in the plugin.
+    #[serde(default = "default_actions")]
+    pub actions: Vec<ActionDef>,
 }
 
 impl Default for Config {
@@ -26,10 +31,10 @@ impl Default for Config {
             menu_style: MenuStyle::default(),
             group_name: None,
             tool_paths: ToolPaths::default(),
-            action_visibility: ActionVisibility::default(),
             custom_commands: Vec::new(),
             menus: default_menus(),
             action_commands: HashMap::new(),
+            actions: default_actions(),
         }
     }
 }
@@ -99,96 +104,6 @@ impl std::ops::Deref for ToolPaths {
     }
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
-#[serde(rename_all = "camelCase")]
-pub struct ActionVisibility {
-    #[serde(default = "default_true")]
-    pub init: bool,
-    #[serde(default = "default_true")]
-    pub clone: bool,
-    #[serde(default = "default_true")]
-    pub open: bool,
-    #[serde(default = "default_true")]
-    pub fetch: bool,
-    #[serde(default = "default_true")]
-    pub status: bool,
-    #[serde(default = "default_true")]
-    pub log: bool,
-    #[serde(default = "default_true")]
-    pub commit: bool,
-    #[serde(default = "default_true")]
-    pub pull: bool,
-    #[serde(default = "default_true")]
-    pub push: bool,
-    #[serde(default = "default_true")]
-    pub diff: bool,
-    #[serde(default = "default_true")]
-    pub repostatus: bool,
-    #[serde(default = "default_true")]
-    pub rebase: bool,
-    #[serde(default = "default_true")]
-    pub stash_list: bool,
-    #[serde(default = "default_true")]
-    pub stash_push: bool,
-    #[serde(default = "default_true")]
-    pub stash_pop: bool,
-    #[serde(default = "default_true")]
-    pub stash_drop: bool,
-    #[serde(default = "default_true")]
-    pub stash_apply: bool,
-    #[serde(default = "default_true")]
-    pub branch: bool,
-    #[serde(default = "default_true")]
-    pub merge: bool,
-    #[serde(default = "default_true")]
-    pub cherrypick: bool,
-    #[serde(default = "default_true")]
-    pub gitignore: bool,
-    #[serde(default = "default_true")]
-    pub remove: bool,
-    #[serde(default = "default_true")]
-    pub config: bool,
-    #[serde(default = "default_true")]
-    pub revisiongraph: bool,
-    #[serde(default = "default_true")]
-    pub about: bool,
-    #[serde(default = "default_true")]
-    pub settings: bool,
-}
-
-impl Default for ActionVisibility {
-    fn default() -> Self {
-        Self {
-            init: true,
-            clone: true,
-            open: true,
-            fetch: true,
-            status: true,
-            log: true,
-            commit: true,
-            pull: true,
-            push: true,
-            diff: true,
-            repostatus: true,
-            rebase: true,
-            stash_list: true,
-            stash_push: true,
-            stash_pop: true,
-            stash_drop: true,
-            stash_apply: true,
-            branch: true,
-            merge: true,
-            cherrypick: true,
-            gitignore: true,
-            remove: true,
-            config: true,
-            revisiongraph: true,
-            about: true,
-            settings: true,
-        }
-    }
-}
-
 fn default_true() -> bool {
     true
 }
@@ -212,6 +127,57 @@ fn default_menus() -> HashMap<String, Vec<String>> {
         "gitignore".to_string(), "remove".to_string(), "settings".to_string(),
     ]);
     m
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct ActionDef {
+    /// Action ID as used in `menus` (e.g. "stash list", "revisiongraph").
+    pub id: String,
+    /// Display name shown in menus/TUI.
+    pub name: String,
+    /// Show this action in menus (hiding is per-action, unlike placement in `menus`).
+    #[serde(default = "default_true")]
+    pub visible: bool,
+}
+
+/// Built-in action catalogue used when a config has no `actions` field.
+pub fn default_actions() -> Vec<ActionDef> {
+    let defs: [(&str, &str); 27] = [
+        ("init", "Init Here"),
+        ("clone", "Clone"),
+        ("open", "Open Repo"),
+        ("fetch", "Fetch"),
+        ("status", "Status"),
+        ("log", "Log (gitk)"),
+        ("tortoiselog", "Log (tortoise)"),
+        ("commit", "Commit"),
+        ("pull", "Pull"),
+        ("push", "Push"),
+        ("diff", "Diff"),
+        ("repostatus", "Diff"),
+        ("rebase", "Rebase"),
+        ("stash list", "Stash List"),
+        ("stash push", "Stash Push"),
+        ("stash pop", "Stash Pop"),
+        ("stash drop", "Stash Drop"),
+        ("stash apply", "Stash Apply"),
+        ("branch", "Branch/Tag"),
+        ("merge", "Merge"),
+        ("cherrypick", "Cherry Pick"),
+        ("gitignore", "Add to .gitignore"),
+        ("remove", "Delete"),
+        ("config", "Config"),
+        ("revisiongraph", "Revision Graph"),
+        ("about", "About"),
+        ("settings", "Settings"),
+    ];
+    defs.iter()
+        .map(|(id, name)| ActionDef {
+            id: id.to_string(),
+            name: name.to_string(),
+            visible: true,
+        })
+        .collect()
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -240,35 +206,14 @@ impl Config {
         self.tool_paths.get(key)
     }
 
-    pub fn is_action_visible(&self, action: Action) -> bool {
-        match action {
-            Action::Init => self.action_visibility.init,
-            Action::Clone => self.action_visibility.clone,
-            Action::Open => self.action_visibility.open,
-            Action::Fetch => self.action_visibility.fetch,
-            Action::Status => self.action_visibility.status,
-            Action::Log => self.action_visibility.log,
-            Action::Commit => self.action_visibility.commit,
-            Action::Pull => self.action_visibility.pull,
-            Action::Push => self.action_visibility.push,
-            Action::Diff => self.action_visibility.diff,
-            Action::Repostatus => self.action_visibility.repostatus,
-            Action::Rebase => self.action_visibility.rebase,
-            Action::StashList => self.action_visibility.stash_list,
-            Action::StashPush => self.action_visibility.stash_push,
-            Action::StashPop => self.action_visibility.stash_pop,
-            Action::StashDrop => self.action_visibility.stash_drop,
-            Action::StashApply => self.action_visibility.stash_apply,
-            Action::Branch => self.action_visibility.branch,
-            Action::Merge => self.action_visibility.merge,
-            Action::Cherrypick => self.action_visibility.cherrypick,
-            Action::Gitignore => self.action_visibility.gitignore,
-            Action::Remove => self.action_visibility.remove,
-            Action::Config => self.action_visibility.config,
-            Action::RevisionGraph => self.action_visibility.revisiongraph,
-            Action::About => self.action_visibility.about,
-            Action::Settings => self.action_visibility.settings,
-        }
+    /// Visibility comes from the actions catalogue: listed actions use
+    /// their `visible` flag; unlisted IDs (custom actions) are visible.
+    pub fn is_action_visible_by_id(&self, action_id: &str) -> bool {
+        self.actions
+            .iter()
+            .find(|a| a.id == action_id)
+            .map(|a| a.visible)
+            .unwrap_or(true)
     }
 
     pub fn get_visible_custom_commands(&self, context: CommandContext) -> Vec<&CustomCommand> {
@@ -281,34 +226,12 @@ impl Config {
     pub fn get_action_command(&self, action_id: &str) -> Option<&str> {
         self.action_commands.get(action_id).map(|s| s.as_str())
     }
-}
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Action {
-    Init,
-    Clone,
-    Open,
-    Fetch,
-    Status,
-    Log,
-    Commit,
-    Pull,
-    Push,
-    Diff,
-    Repostatus,
-    Rebase,
-    StashList,
-    StashPush,
-    StashPop,
-    StashDrop,
-    StashApply,
-    Branch,
-    Merge,
-    Cherrypick,
-    Gitignore,
-    Remove,
-    Config,
-    RevisionGraph,
-    About,
-    Settings,
+    /// Display name for an action ID from the JSON catalogue, if listed.
+    pub fn get_action_name(&self, action_id: &str) -> Option<&str> {
+        self.actions
+            .iter()
+            .find(|a| a.id == action_id)
+            .map(|a| a.name.as_str())
+    }
 }

@@ -2,13 +2,7 @@
 
 ## 1. RESTRICTIONS
 
-You are allowed to change in this repo only the following files:
-
-./usr/share/kio/servicemenus/tortoiseGit.desktop
-./usr/bin/tortoiseGitCmd
-./readme.md
-./install.sh
-./uninstall.sh
+You are allowed to change files in this repo only.
 
 ## 2. Dynamic Task Management & Ownership Protocol
 
